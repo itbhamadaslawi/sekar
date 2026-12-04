@@ -13,6 +13,14 @@ const notificationOpen = ref(false);
 const passwordModalOpen = ref(false);
 
 // ==========================================
+// URL AKTIF TANPA QUERY PARAMETER
+// ==========================================
+
+const currentPath = computed(() => {
+  return (page.url || "/").split("?")[0].split("#")[0].replace(/\/+$/, "") || "/";
+});
+
+// ==========================================
 // NOTIFIKASI PENGUMUMAN
 // ==========================================
 
@@ -59,24 +67,34 @@ const can = (permission) => {
 // ==========================================
 
 const dropdowns = ref({
-  "/pegawai": page.url.startsWith("/pegawai"),
-  "/pegawai/dosen": page.url.startsWith("/pegawai/dosen"),
-  "/pegawai/sertifikat": page.url.startsWith("/pegawai/sertifikat"),
-  "/referensi": page.url.startsWith("/referensi"),
-  "/kepegawaian": page.url.startsWith("/kepegawaian"),
-  "/pengaturan": page.url.startsWith("/pengaturan"),
+  "/pegawai":
+    currentPath.value === "/pegawai" || currentPath.value.startsWith("/pegawai/"),
+
+  "/pegawai/dosen":
+    currentPath.value === "/pegawai/dosen" ||
+    currentPath.value.startsWith("/pegawai/dosen/"),
+
+  "/pegawai/sertifikat":
+    currentPath.value === "/pegawai/sertifikat" ||
+    currentPath.value.startsWith("/pegawai/sertifikat/"),
+
+  "/referensi":
+    currentPath.value === "/referensi" || currentPath.value.startsWith("/referensi/"),
+
+  "/kepegawaian":
+    currentPath.value === "/kepegawaian" || currentPath.value.startsWith("/kepegawaian/"),
+
+  "/pengaturan":
+    currentPath.value === "/pengaturan" || currentPath.value.startsWith("/pengaturan/"),
 });
 
-watch(
-  () => page.url,
-  (url) => {
-    Object.keys(dropdowns.value).forEach((route) => {
-      if (url.startsWith(route)) {
-        dropdowns.value[route] = true;
-      }
-    });
-  }
-);
+watch(currentPath, (path) => {
+  Object.keys(dropdowns.value).forEach((route) => {
+    if (path === route || path.startsWith(`${route}/`)) {
+      dropdowns.value[route] = true;
+    }
+  });
+});
 
 // ==========================================
 // MENU SIDEBAR
@@ -125,31 +143,11 @@ const menuGroups = [
                 permission: "pegawai.view",
               },
               {
-                label: "Dosen Tetap",
-                route: "/pegawai/dosen/tetap",
-                permission: "pegawai.view",
-              },
-              {
-                label: "Dosen Tidak Tetap",
-                route: "/pegawai/dosen/tidak-tetap",
-                permission: "pegawai.view",
-              },
-              {
                 label: "Sertifikasi Dosen",
                 route: "/pegawai/dosen/sertifikasi",
                 permission: "pegawai.view",
               },
             ],
-          },
-          {
-            label: "Tendik",
-            route: "/pegawai/tendik",
-            permission: "pegawai.view",
-          },
-          {
-            label: "Tenaga Penunjang",
-            route: "/pegawai/tenaga-penunjang",
-            permission: "pegawai.view",
           },
           {
             label: "Sertifikat",
@@ -335,32 +333,33 @@ const userRole = computed(() => {
 // STATUS MENU AKTIF
 // ==========================================
 
+// Pengecekan URL menu dan submenu
 const isActive = (url) => {
-  return page.url === url || page.url.startsWith(`${url}/`);
+  const current = currentPath.value;
+  const target = url.replace(/\/+$/, "") || "/";
+
+  return current === target || current.startsWith(`${target}/`);
 };
 
-// Semua Pegawai tetap aktif pada halaman:
-// /pegawai
-// /pegawai/{id}/edit
-// /pegawai/{id}/detail
-//
-// Tidak aktif untuk:
-// /pegawai/dosen
-// /pegawai/tendik
-// /pegawai/sertifikat
-
+// Khusus menu Semua Pegawai
 const isPegawaiIndexActive = () => {
-  return page.url === "/pegawai" || /^\/pegawai\/\d+(\/|$)/.test(page.url);
+  return (
+    currentPath.value === "/pegawai" || /^\/pegawai\/\d+(\/|$)/.test(currentPath.value)
+  );
 };
 
-const isMenuItemActive = (route) => {
-  if (route === "/pegawai") {
+// Status aktif menu level 1, 2, dan 3
+const isMenuItemActive = (url) => {
+  const target = url.replace(/\/+$/, "") || "/";
+
+  if (target === "/pegawai") {
     return isPegawaiIndexActive();
   }
 
-  return page.url === route;
+  return currentPath.value === target;
 };
 
+// Cek submenu bertingkat
 const isChildActive = (children = []) => {
   return children.some((child) => {
     return isMenuItemActive(child.route) || isChildActive(child.children ?? []);
@@ -617,7 +616,7 @@ const closeMobileSidebar = () => {
                           </svg>
                         </button>
 
-                        <!-- SUBMENU LEVEL 2 -->
+                        <!-- SUBMENU LEVEL 2 / LEVEL 3 -->
                         <Transition
                           enter-active-class="transition-all duration-200 ease-out"
                           enter-from-class="opacity-0 -translate-y-1"
@@ -636,7 +635,7 @@ const closeMobileSidebar = () => {
                               :href="subchild.route"
                               class="relative flex items-center rounded-lg px-3 py-2.5 text-[11px] transition-all duration-200"
                               :class="
-                                page.url === subchild.route
+                                isMenuItemActive(subchild.route)
                                   ? 'bg-white/15 font-semibold text-[#EAB308]'
                                   : 'text-green-100/70 hover:bg-white/10 hover:text-white'
                               "
@@ -645,7 +644,7 @@ const closeMobileSidebar = () => {
                               <span
                                 class="absolute -left-[20px] h-1.5 w-1.5 rounded-full"
                                 :class="
-                                  page.url === subchild.route
+                                  isMenuItemActive(subchild.route)
                                     ? 'bg-[#EAB308]'
                                     : 'bg-green-100/30'
                                 "

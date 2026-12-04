@@ -1,0 +1,78 @@
+
+services:
+  sekar-app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: app
+
+    image: bhamada/sekar-app:latest
+
+    container_name: sekar-app
+
+    restart: unless-stopped
+
+    working_dir: /var/www/html
+
+    environment:
+      APP_NAME: SEKAR
+      APP_ENV: production
+      APP_KEY: ${APP_KEY}
+      APP_DEBUG: "false"
+      APP_URL: ${APP_URL}
+
+      LOG_CHANNEL: stderr
+
+      DB_CONNECTION: mysql
+      DB_HOST: ${DB_HOST}
+      DB_PORT: ${DB_PORT:-3306}
+      DB_DATABASE: ${DB_DATABASE}
+      DB_USERNAME: ${DB_USERNAME}
+      DB_PASSWORD: ${DB_PASSWORD}
+
+      SESSION_DRIVER: file
+      CACHE_STORE: file
+      QUEUE_CONNECTION: database
+
+    volumes:
+      - sekar_storage:/var/www/html/storage
+
+    networks:
+      - sekar_internal
+
+  sekar-web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: web
+
+    image: bhamada/sekar-web:latest
+
+    container_name: sekar-web
+
+    restart: unless-stopped
+
+    depends_on:
+      - sekar-app
+
+    volumes:
+      - sekar_storage:/var/www/html/storage:ro
+
+    networks:
+      - sekar_internal
+      - caddy_caddy_network
+
+    expose:
+      - "80"
+
+volumes:
+  sekar_storage:
+    name: sekar_storage
+
+networks:
+  sekar_internal:
+    driver: bridge
+    internal: true
+
+  caddy_caddy_network:
+    external: true

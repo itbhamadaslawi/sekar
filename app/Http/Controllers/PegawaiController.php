@@ -11,9 +11,12 @@ use Illuminate\Validation\Rule;
 
 class PegawaiController extends Controller
 {
-    /**
-     * Daftar pegawai.
-     */
+    /*
+    |--------------------------------------------------------------------------
+    | DAFTAR PEGAWAI
+    |--------------------------------------------------------------------------
+    */
+
     public function index(Request $request)
     {
         $query = Pegawai::with('agama');
@@ -39,17 +42,16 @@ class PegawaiController extends Controller
 
         $perPage = (int) $request->input('per_page', 10);
 
-        if (!in_array($perPage, [10, 25, 50, 100,1000])) {
+        if (!in_array($perPage, [10, 25, 50, 100, 1000])) {
             $perPage = 10;
         }
 
-        // Data lengkap untuk export (tidak terkena pagination).
-        // Filter pencarian, jenis pegawai, dan status tetap diterapkan.
+        // Data lengkap untuk export.
         $exportData = (clone $query)
             ->orderBy('nama')
             ->get();
 
-        // Data tabel tetap menggunakan pagination.
+        // Data tabel dengan pagination.
         $pegawai = (clone $query)
             ->orderBy('nama')
             ->paginate($perPage)
@@ -69,24 +71,48 @@ class PegawaiController extends Controller
 
             'summary' => [
                 'total' => Pegawai::count(),
-                'dosen_tetap' => Pegawai::where('jenis_pegawai', 'DOSEN TETAP')->count(),
-                'dosen_tidak_tetap' => Pegawai::where('jenis_pegawai', 'DOSEN TIDAK TETAP')->count(),
-                'tendik' => Pegawai::where('jenis_pegawai', 'TENDIK')->count(),
-                'tenaga_penunjang' => Pegawai::where('jenis_pegawai', 'TENAGA PENUNJANG')->count(),
+
+                'dosen_tetap' => Pegawai::where(
+                    'jenis_pegawai',
+                    'DOSEN TETAP'
+                )->count(),
+
+                'dosen_tidak_tetap' => Pegawai::where(
+                    'jenis_pegawai',
+                    'DOSEN TIDAK TETAP'
+                )->count(),
+
+                'tendik' => Pegawai::where(
+                    'jenis_pegawai',
+                    'TENDIK'
+                )->count(),
+
+                'tenaga_penunjang' => Pegawai::where(
+                    'jenis_pegawai',
+                    'TENAGA PENUNJANG'
+                )->count(),
+
                 'aktif' => Pegawai::where('is_active', 1)->count(),
             ],
         ]);
     }
 
-    /**
-     * Tambah pegawai.
-     */
+    /*
+    |--------------------------------------------------------------------------
+    | TAMBAH PEGAWAI
+    |--------------------------------------------------------------------------
+    */
+
     public function store(Request $request)
     {
-        $validated = $request->validate($this->validationRules(true));
+        $validated = $request->validate(
+            $this->validationRules(true)
+        );
 
+        // Foto masuk public/storage/pegawai/foto
         if ($request->hasFile('foto')) {
-            $validated['foto'] = $request->file('foto')->store('pegawai', 'public');
+            $validated['foto'] = $request->file('foto')
+                ->store('pegawai/foto', 'public');
         }
 
         Pegawai::create($validated);
@@ -96,9 +122,12 @@ class PegawaiController extends Controller
             ->with('success', 'Data pegawai berhasil ditambahkan.');
     }
 
-    /**
-     * Halaman edit pegawai dan seluruh riwayatnya.
-     */
+    /*
+    |--------------------------------------------------------------------------
+    | EDIT PEGAWAI
+    |--------------------------------------------------------------------------
+    */
+
     public function edit(Pegawai $pegawai)
     {
         $pegawai->load('agama');
@@ -153,18 +182,25 @@ class PegawaiController extends Controller
         ]);
     }
 
-    /**
-     * Update data pegawai.
-     */
+    /*
+    |--------------------------------------------------------------------------
+    | UPDATE PEGAWAI
+    |--------------------------------------------------------------------------
+    */
+
     public function update(Request $request, Pegawai $pegawai)
     {
-        $validated = $request->validate($this->validationRules(false));
+        $validated = $request->validate(
+            $this->validationRules(false)
+        );
 
         $fotoLama = $pegawai->foto;
         $fotoBaru = null;
 
         if ($request->hasFile('foto')) {
-            $fotoBaru = $request->file('foto')->store('pegawai', 'public');
+            $fotoBaru = $request->file('foto')
+                ->store('pegawai/foto', 'public');
+
             $validated['foto'] = $fotoBaru;
         } else {
             unset($validated['foto']);
@@ -173,6 +209,7 @@ class PegawaiController extends Controller
         try {
             $pegawai->update($validated);
 
+            // Hapus foto lama setelah update berhasil.
             if (
                 $fotoBaru &&
                 $fotoLama &&
@@ -202,18 +239,22 @@ class PegawaiController extends Controller
     /**
      * Tambah riwayat.
      */
-    public function storeRiwayat(Request $request, Pegawai $pegawai, string $jenis)
-    {
+    public function storeRiwayat(
+        Request $request,
+        Pegawai $pegawai,
+        string $jenis
+    ) {
         $config = $this->riwayatConfig($jenis);
 
         $validated = $request->validate($config['rules']);
 
         $validated['pegawai_id'] = $pegawai->id_pegawai;
 
+        // Upload dokumen riwayat ke folder masing-masing.
         if ($config['upload']) {
             $validated['dokumen'] = $request->hasFile('dokumen')
                 ? $request->file('dokumen')->store(
-                    'pegawai/riwayat/' . $jenis,
+                    'pegawai/' . $jenis,
                     'public'
                 )
                 : '';
@@ -221,7 +262,10 @@ class PegawaiController extends Controller
 
         DB::table($config['table'])->insert($validated);
 
-        return back()->with('success', 'Riwayat berhasil ditambahkan.');
+        return back()->with(
+            'success',
+            'Riwayat berhasil ditambahkan.'
+        );
     }
 
     /**
@@ -252,7 +296,7 @@ class PegawaiController extends Controller
 
             if ($request->hasFile('dokumen')) {
                 $dokumenBaru = $request->file('dokumen')->store(
-                    'pegawai/riwayat/' . $jenis,
+                    'pegawai/' . $jenis,
                     'public'
                 );
 
@@ -275,6 +319,7 @@ class PegawaiController extends Controller
             throw $e;
         }
 
+        // Hapus file lama setelah update berhasil.
         if (
             $dokumenBaru &&
             $dokumenLama &&
@@ -283,7 +328,10 @@ class PegawaiController extends Controller
             Storage::disk('public')->delete($dokumenLama);
         }
 
-        return back()->with('success', 'Riwayat berhasil diperbarui.');
+        return back()->with(
+            'success',
+            'Riwayat berhasil diperbarui.'
+        );
     }
 
     /**
@@ -316,20 +364,28 @@ class PegawaiController extends Controller
             Storage::disk('public')->delete($riwayat->dokumen);
         }
 
-        return back()->with('success', 'Riwayat berhasil dihapus.');
+        return back()->with(
+            'success',
+            'Riwayat berhasil dihapus.'
+        );
     }
 
-    /**
-     * Konfigurasi enam jenis riwayat.
-     */
+    /*
+    |--------------------------------------------------------------------------
+    | KONFIGURASI RIWAYAT
+    |--------------------------------------------------------------------------
+    */
+
     private function riwayatConfig(string $jenis): array
     {
         $configs = [
 
+            // Pendidikan
             'pendidikan' => [
                 'table' => 'ryt_pendidikan',
                 'primary' => 'id_ryt_pendidikan',
                 'upload' => true,
+
                 'rules' => [
                     'pendidikan_id' => ['required', 'integer'],
                     'nama_sekolah' => ['required', 'string', 'max:100'],
@@ -338,69 +394,109 @@ class PegawaiController extends Controller
                     'tahun_masuk' => ['required', 'digits:4'],
                     'tahun_lulus' => ['required', 'digits:4'],
                     'nomor_ijazah' => ['required', 'string', 'max:100'],
-                    'dokumen' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:5120'],
+                    'dokumen' => [
+                        'nullable',
+                        'file',
+                        'mimes:pdf,jpg,jpeg,png',
+                        'max:5120'
+                    ],
                 ],
             ],
 
+            // Kepangkatan
             'kepangkatan' => [
                 'table' => 'ryt_kepangkatan',
                 'primary' => 'id_ryt_kepangkatan',
                 'upload' => true,
+
                 'rules' => [
                     'pangkat_id' => ['required', 'integer'],
                     'no_sk' => ['required', 'string', 'max:100'],
                     'tgl_sk' => ['required', 'date'],
                     'tmt_sk' => ['required', 'date'],
                     'lama_tahun' => ['required', 'integer', 'min:0'],
-                    'lama_bulan' => ['required', 'integer', 'min:0', 'max:11'],
-                    'dokumen' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:5120'],
+                    'lama_bulan' => [
+                        'required',
+                        'integer',
+                        'min:0',
+                        'max:11'
+                    ],
+                    'dokumen' => [
+                        'nullable',
+                        'file',
+                        'mimes:pdf,jpg,jpeg,png',
+                        'max:5120'
+                    ],
                 ],
             ],
 
+            // Fungsional
             'fungsional' => [
                 'table' => 'ryt_fungsional',
                 'primary' => 'id_ryt_fungsional',
                 'upload' => true,
+
                 'rules' => [
                     'fungsional_id' => ['required', 'integer'],
                     'skor' => ['nullable', 'integer'],
                     'no_sk' => ['required', 'string', 'max:100'],
                     'tmt_sk' => ['required', 'date'],
-                    'dokumen' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:5120'],
+                    'dokumen' => [
+                        'nullable',
+                        'file',
+                        'mimes:pdf,jpg,jpeg,png',
+                        'max:5120'
+                    ],
                 ],
             ],
 
+            // Struktural
             'struktural' => [
                 'table' => 'ryt_struktural',
                 'primary' => 'id_ryt_struktural',
                 'upload' => true,
+
                 'rules' => [
                     'struktural_id' => ['required', 'integer'],
                     'penempatan_id' => ['required', 'integer'],
                     'no_sk' => ['required', 'string', 'max:100'],
                     'tmt_sk' => ['required', 'date'],
-                    'dokumen' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:5120'],
+                    'dokumen' => [
+                        'nullable',
+                        'file',
+                        'mimes:pdf,jpg,jpeg,png',
+                        'max:5120'
+                    ],
                 ],
             ],
 
+            // Penempatan
             'penempatan' => [
                 'table' => 'ryt_penempatan',
                 'primary' => 'id_ryt_penempatan',
                 'upload' => true,
+
                 'rules' => [
                     'penempatan_id' => ['required', 'integer'],
                     'bagian' => ['required', 'string', 'max:100'],
                     'no_sk' => ['required', 'string', 'max:100'],
                     'tgl_sk' => ['required', 'date'],
                     'is_active' => ['required', 'boolean'],
-                    'dokumen' => ['nullable', 'file', 'mimes:pdf,jpg,jpeg,png', 'max:5120'],
+                    'dokumen' => [
+                        'nullable',
+                        'file',
+                        'mimes:pdf,jpg,jpeg,png',
+                        'max:5120'
+                    ],
                 ],
             ],
 
+            // Dokumen referensi
             'dokumen' => [
                 'table' => 'ryt_dokumen',
                 'primary' => 'id_ryt_dokumen',
                 'upload' => false,
+
                 'rules' => [
                     'dokumen_id' => ['required', 'integer'],
                     'nama_dokumen' => ['nullable', 'string', 'max:255'],
@@ -420,13 +516,11 @@ class PegawaiController extends Controller
     |--------------------------------------------------------------------------
     */
 
-    /**
-     * Hapus pegawai beserta seluruh riwayatnya.
-     */
     public function destroy(Pegawai $pegawai)
     {
         $pegawaiId = $pegawai->id_pegawai;
         $fotoPegawai = $pegawai->foto;
+
         $fileDokumen = [];
 
         $tabelDokumen = [
@@ -437,6 +531,7 @@ class PegawaiController extends Controller
             'ryt_penempatan',
         ];
 
+        // Ambil seluruh file riwayat pegawai.
         foreach ($tabelDokumen as $table) {
             $files = DB::table($table)
                 ->where('pegawai_id', $pegawaiId)
@@ -450,6 +545,7 @@ class PegawaiController extends Controller
             }
         }
 
+        // Hapus data database dalam transaksi.
         DB::transaction(function () use ($pegawai, $pegawaiId) {
             $tables = [
                 'ryt_pendidikan',
@@ -469,7 +565,11 @@ class PegawaiController extends Controller
             $pegawai->delete();
         });
 
-        $filesToDelete = array_merge($fileDokumen, [$fotoPegawai]);
+        // Hapus seluruh file setelah transaksi berhasil.
+        $filesToDelete = array_merge(
+            $fileDokumen,
+            [$fotoPegawai]
+        );
 
         foreach (array_unique(array_filter($filesToDelete)) as $file) {
             if (Storage::disk('public')->exists($file)) {
@@ -479,7 +579,10 @@ class PegawaiController extends Controller
 
         return redirect()
             ->route('pegawai.index')
-            ->with('success', 'Data pegawai dan seluruh riwayatnya berhasil dihapus.');
+            ->with(
+                'success',
+                'Data pegawai dan seluruh riwayatnya berhasil dihapus.'
+            );
     }
 
     /*
@@ -564,11 +667,12 @@ class PegawaiController extends Controller
         ];
     }
 
+    /*
+    |--------------------------------------------------------------------------
+    | DETAIL PEGAWAI BESERTA RIWAYAT
+    |--------------------------------------------------------------------------
+    */
 
-
-    /**
-     * Detail pegawai beserta seluruh riwayat dan nama referensi.
-     */
     public function detail($id)
     {
         $pegawai = Pegawai::with('agama')
@@ -577,7 +681,7 @@ class PegawaiController extends Controller
 
         $riwayat = [
 
-            // Riwayat pendidikan
+            // Pendidikan
             'pendidikan' => DB::table('ryt_pendidikan as rp')
                 ->leftJoin(
                     'ref_pendidikan as ref',
@@ -594,7 +698,7 @@ class PegawaiController extends Controller
                 ->orderByDesc('rp.id_ryt_pendidikan')
                 ->get(),
 
-            // Riwayat kepangkatan
+            // Kepangkatan
             'kepangkatan' => DB::table('ryt_kepangkatan as rk')
                 ->leftJoin(
                     'ref_kepangkatan as ref',
@@ -610,7 +714,7 @@ class PegawaiController extends Controller
                 ->orderByDesc('rk.id_ryt_kepangkatan')
                 ->get(),
 
-            // Riwayat fungsional
+            // Fungsional
             'fungsional' => DB::table('ryt_fungsional as rf')
                 ->leftJoin(
                     'ref_fungsional as ref',
@@ -626,7 +730,7 @@ class PegawaiController extends Controller
                 ->orderByDesc('rf.id_ryt_fungsional')
                 ->get(),
 
-            // Riwayat struktural
+            // Struktural
             'struktural' => DB::table('ryt_struktural as rs')
                 ->leftJoin(
                     'ref_struktural as ref',
@@ -649,7 +753,7 @@ class PegawaiController extends Controller
                 ->orderByDesc('rs.id_ryt_struktural')
                 ->get(),
 
-            // Riwayat penempatan
+            // Penempatan
             'penempatan' => DB::table('ryt_penempatan as rp')
                 ->leftJoin(
                     'ref_penempatan as ref',
@@ -665,7 +769,7 @@ class PegawaiController extends Controller
                 ->orderByDesc('rp.id_ryt_penempatan')
                 ->get(),
 
-            // Riwayat dokumen
+            // Dokumen
             'dokumen' => DB::table('ryt_dokumen as rd')
                 ->leftJoin(
                     'ref_dokumen as ref',
@@ -687,7 +791,4 @@ class PegawaiController extends Controller
             'riwayat' => $riwayat,
         ]);
     }
-
-
-
 }

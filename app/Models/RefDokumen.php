@@ -27,4 +27,15 @@ class RefDokumen extends Model
             'created_at' => 'datetime',
         ];
     }
+
+    public function riwayatDokumen()
+    {
+        return $this->hasMany(
+            RytDokumen::class,
+            'dokumen_id',
+            'id_dokumen'
+        );
+    }
+
+
 }

@@ -62,8 +62,10 @@ class DokumenKepegawaianController extends Controller
             ],
         ]);
 
-        $validated['dokumen'] = $request->file('dokumen')
-            ->store('dokumen-kepegawaian', 'public');
+        $path = $request->file('dokumen')->store('dokumen-kepegawaian', 'public');
+
+        // Simpan nama file saja, tanpa folder
+        $validated['dokumen'] = basename($path);
 
         DokumenKepegawaian::create($validated);
 
@@ -84,12 +86,19 @@ class DokumenKepegawaianController extends Controller
         ]);
 
         if ($request->hasFile('dokumen')) {
+            // Hapus file lama
             if ($dokumen->dokumen) {
-                Storage::disk('public')->delete($dokumen->dokumen);
+                Storage::disk('public')->delete(
+                    'dokumen-kepegawaian/' . basename($dokumen->dokumen)
+                );
             }
 
-            $validated['dokumen'] = $request->file('dokumen')
+            // Simpan file baru
+            $path = $request->file('dokumen')
                 ->store('dokumen-kepegawaian', 'public');
+
+            // Simpan nama file saja ke database
+            $validated['dokumen'] = basename($path);
         } else {
             unset($validated['dokumen']);
         }
@@ -113,12 +122,24 @@ class DokumenKepegawaianController extends Controller
     public function download(DokumenKepegawaian $dokumen)
     {
         abort_unless(
-            $dokumen->dokumen &&
-            Storage::disk('public')->exists($dokumen->dokumen),
+            $dokumen->dokumen,
+            404,
+            'Path dokumen kosong.'
+        );
+
+        $path = public_path(
+            'storage/dokumen-kepegawaian/' . $dokumen->dokumen
+        );
+
+        abort_unless(
+            file_exists($path) && is_file($path),
             404,
             'File dokumen tidak ditemukan.'
         );
 
-        return Storage::disk('public')->download($dokumen->dokumen);
+        return response()->download(
+            $path,
+            basename($path)
+        );
     }
 }

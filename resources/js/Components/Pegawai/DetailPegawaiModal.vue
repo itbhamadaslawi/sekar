@@ -36,14 +36,126 @@ const props = defineProps({
 
 const emit = defineEmits(["close", "edit"]);
 
+/*
+|--------------------------------------------------------------------------
+| KONFIGURASI FOLDER PUBLIC/STORAGE
+|--------------------------------------------------------------------------
+| File fisik berada di:
+| public/storage/foto/
+| public/storage/pendidikan/
+| public/storage/kepangkatan/
+| public/storage/fungsional/
+| public/storage/struktural/
+| public/storage/sk_penempatan/
+| public/storage/dokumen/
+|
+| Database cukup menyimpan nama file saja.
+*/
+
+const folderStorage = {
+  foto: "foto",
+  pendidikan: "pendidikan",
+  kepangkatan: "kepangkatan",
+  fungsional: "fungsional",
+  struktural: "struktural",
+  penempatan: "sk_penempatan",
+  dokumen: "dokumen",
+};
+
+/*
+|--------------------------------------------------------------------------
+| URL FOTO PEGAWAI
+|--------------------------------------------------------------------------
+*/
+
 const fotoUrl = computed(() => {
-  return props.pegawai?.foto ? `/storage/${props.pegawai.foto}` : null;
+  const foto = props.pegawai?.foto;
+
+  if (!foto) return null;
+
+  return linkStorage(foto, "foto");
 });
+
+/*
+|--------------------------------------------------------------------------
+| MEMBUAT URL FILE DARI PUBLIC/STORAGE
+|--------------------------------------------------------------------------
+| Mendukung:
+| 1. Nama file saja:
+|    SK_PEGAWAI.pdf
+|
+| 2. Path folder:
+|    pendidikan/SK_PEGAWAI.pdf
+|
+| 3. Path dengan storage:
+|    storage/pendidikan/SK_PEGAWAI.pdf
+|
+| 4. Path dengan public:
+|    public/storage/pendidikan/SK_PEGAWAI.pdf
+|
+| 5. Path lama:
+|    pegawai/pendidikan/SK_PEGAWAI.pdf
+|
+| 6. URL lengkap:
+|    https://domain.com/file.pdf
+|--------------------------------------------------------------------------
+*/
+
+function linkStorage(value, jenis = null) {
+  if (!value) return null;
+
+  const path = String(value).trim();
+
+  if (!path) return null;
+
+  // Jika berupa URL lengkap, gunakan langsung.
+  if (/^https?:\/\//i.test(path)) {
+    return path;
+  }
+
+  // Normalisasi path.
+  let cleanPath = path
+    .replace(/\\/g, "/")
+    .replace(/^\/+/, "")
+    .replace(/^public\//i, "")
+    .replace(/^storage\//i, "");
+
+  // Mendukung path lama pegawai/foto/file.jpg.
+  if (/^pegawai\//i.test(cleanPath)) {
+    cleanPath = cleanPath.replace(/^pegawai\//i, "");
+  }
+
+  // Cek apakah path sudah mengandung nama folder.
+  const folderSudahAda = Object.values(folderStorage).some((folder) => {
+    return (
+      cleanPath.toLowerCase() === folder.toLowerCase() ||
+      cleanPath.toLowerCase().startsWith(`${folder.toLowerCase()}/`)
+    );
+  });
+
+  if (folderSudahAda) {
+    return `/storage/${cleanPath}`;
+  }
+
+  // Jika hanya nama file, tambahkan folder berdasarkan jenis.
+  const folder = folderStorage[jenis];
+
+  if (!folder) {
+    return `/storage/${cleanPath}`;
+  }
+
+  return `/storage/${folder}/${cleanPath}`;
+}
+
+/*
+|--------------------------------------------------------------------------
+| FORMAT TANGGAL
+|--------------------------------------------------------------------------
+*/
 
 function parseTanggal(value) {
   if (!value) return null;
 
-  // Menghindari pergeseran tanggal akibat timezone.
   const dateOnly = String(value).substring(0, 10);
   const parts = dateOnly.split("-");
 
@@ -54,6 +166,7 @@ function parseTanggal(value) {
   }
 
   const date = new Date(value);
+
   return isNaN(date.getTime()) ? null : date;
 }
 
@@ -71,10 +184,17 @@ function formatTanggal(value) {
   }).format(date);
 }
 
+/*
+|--------------------------------------------------------------------------
+| USIA PEGAWAI
+|--------------------------------------------------------------------------
+*/
+
 const usia = computed(() => {
   if (!props.pegawai?.tgl_lahir) return "-";
 
   const lahir = parseTanggal(props.pegawai.tgl_lahir);
+
   if (!lahir) return "-";
 
   const sekarang = new Date();
@@ -82,7 +202,9 @@ const usia = computed(() => {
   let tahun = sekarang.getFullYear() - lahir.getFullYear();
   let bulan = sekarang.getMonth() - lahir.getMonth();
 
-  if (sekarang.getDate() < lahir.getDate()) bulan--;
+  if (sekarang.getDate() < lahir.getDate()) {
+    bulan--;
+  }
 
   if (bulan < 0) {
     tahun--;
@@ -98,6 +220,12 @@ const tanggalLahir = computed(() => {
   return formatTanggal(props.pegawai?.tgl_lahir);
 });
 
+/*
+|--------------------------------------------------------------------------
+| MASA KERJA
+|--------------------------------------------------------------------------
+*/
+
 const masaKerja = computed(() => {
   const tahunMasuk = Number(props.pegawai?.tahun_masuk);
 
@@ -108,13 +236,24 @@ const masaKerja = computed(() => {
   return `${new Date().getFullYear() - tahunMasuk} tahun`;
 });
 
+/*
+|--------------------------------------------------------------------------
+| NAMA LENGKAP
+|--------------------------------------------------------------------------
+*/
+
 function namaLengkap(item) {
   if (!item) return "-";
 
   return [item.gelar_depan, item.nama, item.gelar_belakang].filter(Boolean).join(" ");
 }
 
-// Semua ID, foreign key, dan timestamp disembunyikan.
+/*
+|--------------------------------------------------------------------------
+| FILTER FIELD RIWAYAT
+|--------------------------------------------------------------------------
+*/
+
 function entries(item) {
   return Object.entries(item || {}).filter(([key, value]) => {
     const field = key.toLowerCase();
@@ -132,6 +271,12 @@ function entries(item) {
     return value !== null && value !== "";
   });
 }
+
+/*
+|--------------------------------------------------------------------------
+| LABEL FIELD
+|--------------------------------------------------------------------------
+*/
 
 const labelMap = {
   nama_pendidikan: "Pendidikan",
@@ -186,6 +331,12 @@ function nilaiField(key, value) {
 
   return value;
 }
+
+/*
+|--------------------------------------------------------------------------
+| SECTIONS RIWAYAT
+|--------------------------------------------------------------------------
+*/
 
 const sections = computed(() => [
   {
@@ -264,16 +415,6 @@ function warnaHeader(color) {
   return colors[color] || colors.green;
 }
 
-function linkDokumen(value) {
-  if (!value) return null;
-
-  if (/^https?:\/\//i.test(String(value))) {
-    return value;
-  }
-
-  return `/storage/${String(value).replace(/^\/+/, "")}`;
-}
-
 function namaFile(value) {
   if (!value) return "-";
 
@@ -337,13 +478,10 @@ function namaFile(value) {
           </div>
 
           <template v-else-if="pegawai">
-            <!-- PROFIL -->
-
             <!-- PROFIL PEGAWAI -->
             <section
               class="mb-5 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm"
             >
-              <!-- Header profil -->
               <div
                 class="relative overflow-hidden bg-gradient-to-r from-green-950 via-green-900 to-green-800 px-5 py-6 sm:px-7"
               >
@@ -355,7 +493,7 @@ function namaFile(value) {
                 ></div>
 
                 <div class="relative flex flex-col gap-5 sm:flex-row sm:items-center">
-                  <!-- Foto -->
+                  <!-- FOTO -->
                   <div
                     class="flex h-24 w-24 shrink-0 items-center justify-center overflow-hidden rounded-2xl border-[3px] border-white/80 bg-white shadow-lg"
                   >
@@ -368,7 +506,7 @@ function namaFile(value) {
                     <UserRound v-else class="h-11 w-11 text-green-800" />
                   </div>
 
-                  <!-- Identitas -->
+                  <!-- IDENTITAS -->
                   <div class="min-w-0 flex-1">
                     <p
                       class="mb-1 text-xs font-semibold uppercase tracking-[0.15em] text-green-200"
@@ -396,38 +534,43 @@ function namaFile(value) {
                       <span
                         class="rounded-lg border border-white/15 bg-white/10 px-3 py-1.5 text-xs font-medium text-white"
                       >
-                        {{ pegawai.nipy ? `NIPY: ${pegawai.nipy}` : "NIPY: -" }}
+                        NIPY: {{ pegawai.nipy || "-" }}
                       </span>
                     </div>
                   </div>
 
-                  <!-- Status -->
+                  <!-- STATUS -->
                   <div class="flex shrink-0 sm:justify-end">
                     <div
                       class="inline-flex items-center gap-2 rounded-xl border px-4 py-2.5 shadow-sm"
                       :class="
-                        pegawai.is_active
+                        Number(pegawai.is_active) === 1
                           ? 'border-green-200 bg-white text-green-800'
                           : 'border-red-200 bg-white text-red-700'
                       "
                     >
                       <span
                         class="h-2.5 w-2.5 rounded-full"
-                        :class="pegawai.is_active ? 'bg-green-500' : 'bg-red-500'"
+                        :class="
+                          Number(pegawai.is_active) === 1 ? 'bg-green-500' : 'bg-red-500'
+                        "
                       ></span>
                       <span class="text-xs font-bold">
-                        {{ pegawai.is_active ? "Pegawai Aktif" : "Tidak Aktif" }}
+                        {{
+                          Number(pegawai.is_active) === 1
+                            ? "Pegawai Aktif"
+                            : "Tidak Aktif"
+                        }}
                       </span>
                     </div>
                   </div>
                 </div>
               </div>
 
-              <!-- Ringkasan -->
+              <!-- RINGKASAN -->
               <div
                 class="grid grid-cols-1 gap-3 bg-slate-50/70 p-4 sm:grid-cols-3 sm:p-5"
               >
-                <!-- Usia -->
                 <div
                   class="flex items-center gap-3 rounded-xl border border-slate-200 bg-white p-4"
                 >
@@ -441,13 +584,10 @@ function namaFile(value) {
                     <p class="mt-1 truncate text-base font-bold text-slate-800">
                       {{ usia }}
                     </p>
-                    <p class="mt-0.5 text-xs text-slate-500">
-                      {{ tanggalLahir }}
-                    </p>
+                    <p class="mt-0.5 text-xs text-slate-500">{{ tanggalLahir }}</p>
                   </div>
                 </div>
 
-                <!-- Masa Kerja -->
                 <div
                   class="flex items-center gap-3 rounded-xl border border-slate-200 bg-white p-4"
                 >
@@ -467,7 +607,6 @@ function namaFile(value) {
                   </div>
                 </div>
 
-                <!-- Status Kepegawaian -->
                 <div
                   class="flex items-center gap-3 rounded-xl border border-slate-200 bg-white p-4"
                 >
@@ -525,9 +664,7 @@ function namaFile(value) {
                   :key="field[0]"
                 >
                   <div>
-                    <p class="text-xs font-medium text-slate-400">
-                      {{ field[0] }}
-                    </p>
+                    <p class="text-xs font-medium text-slate-400">{{ field[0] }}</p>
                     <p class="mt-1.5 break-words text-sm font-semibold text-slate-700">
                       {{ field[1] || "-" }}
                     </p>
@@ -565,15 +702,16 @@ function namaFile(value) {
                     ['NIPY', pegawai.nipy],
                     ['NIDN', pegawai.nidn],
                     ['Tahun Masuk', pegawai.tahun_masuk],
-                    ['Status Dosen', pegawai.is_dosen ? 'Ya' : 'Tidak'],
-                    ['Status Aktif', pegawai.is_active ? 'Aktif' : 'Tidak Aktif'],
+                    ['Status Dosen', Number(pegawai.is_dosen) === 1 ? 'Ya' : 'Tidak'],
+                    [
+                      'Status Aktif',
+                      Number(pegawai.is_active) === 1 ? 'Aktif' : 'Tidak Aktif',
+                    ],
                   ]"
                   :key="field[0]"
                 >
                   <div>
-                    <p class="text-xs font-medium text-slate-400">
-                      {{ field[0] }}
-                    </p>
+                    <p class="text-xs font-medium text-slate-400">{{ field[0] }}</p>
                     <p class="mt-1.5 break-words text-sm font-semibold text-slate-700">
                       {{ field[1] || "-" }}
                     </p>
@@ -671,7 +809,16 @@ function namaFile(value) {
               <div v-if="section.data.length" class="divide-y divide-slate-100">
                 <div
                   v-for="(record, index) in section.data"
-                  :key="record.id || index"
+                  :key="
+                    record.id ||
+                    record.id_ryt_pendidikan ||
+                    record.id_ryt_kepangkatan ||
+                    record.id_ryt_fungsional ||
+                    record.id_ryt_struktural ||
+                    record.id_ryt_penempatan ||
+                    record.id_ryt_dokumen ||
+                    index
+                  "
                   class="p-5 transition hover:bg-slate-50/60"
                 >
                   <div class="mb-4 flex items-center gap-2.5">
@@ -701,10 +848,11 @@ function namaFile(value) {
                         {{ labelField(key) }}
                       </p>
 
+                      <!-- LINK LAMPIRAN -->
                       <template v-if="key === 'dokumen'">
                         <a
                           v-if="value"
-                          :href="linkDokumen(value)"
+                          :href="linkStorage(value, section.key)"
                           target="_blank"
                           rel="noopener noreferrer"
                           class="mt-1.5 inline-flex max-w-full items-center gap-2 break-all text-sm font-semibold text-green-700 hover:text-green-900 hover:underline"
@@ -715,9 +863,11 @@ function namaFile(value) {
                           </span>
                           <Download class="h-3.5 w-3.5 shrink-0" />
                         </a>
+
                         <p v-else class="mt-1.5 text-sm text-slate-500">-</p>
                       </template>
 
+                      <!-- FIELD BIASA -->
                       <p
                         v-else
                         class="mt-1.5 break-words text-sm font-semibold text-slate-700"

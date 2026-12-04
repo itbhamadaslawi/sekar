@@ -1,0 +1,98 @@
+
+# =========================================================
+# BUILD FRONTEND VUE + VITE
+# =========================================================
+FROM node:24-alpine AS assets
+
+WORKDIR /app
+
+COPY package*.json ./
+
+RUN npm ci
+
+COPY . .
+
+RUN npm run build
+
+
+# =========================================================
+# PHP LARAVEL APPLICATION
+# =========================================================
+FROM php:8.3-fpm-bookworm AS app
+
+RUN apt-get update && apt-get install -y \
+    git \
+    curl \
+    unzip \
+    zip \
+    libicu-dev \
+    libzip-dev \
+    libpng-dev \
+    libjpeg62-turbo-dev \
+    libfreetype6-dev \
+    libonig-dev \
+    && docker-php-ext-configure gd \
+        --with-freetype \
+        --with-jpeg \
+    && docker-php-ext-install -j$(nproc) \
+        pdo_mysql \
+        bcmath \
+        exif \
+        gd \
+        intl \
+        opcache \
+        pcntl \
+        zip \
+    && apt-get clean \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
+
+WORKDIR /var/www/html
+
+# Install dependency Composer
+COPY composer.json composer.lock ./
+
+RUN composer install \
+    --no-dev \
+    --no-interaction \
+    --prefer-dist \
+    --optimize-autoloader \
+    --no-scripts
+
+# Copy source Laravel
+COPY . .
+
+# Copy hasil build Vite
+COPY --from=assets /app/public/build ./public/build
+
+# Siapkan direktori Laravel
+RUN mkdir -p \
+    storage/framework/cache \
+    storage/framework/sessions \
+    storage/framework/views \
+    storage/logs \
+    storage/app/public \
+    bootstrap/cache \
+    && ln -sfn ../storage/app/public public/storage \
+    && composer dump-autoload --no-dev --optimize \
+    && php artisan package:discover --ansi \
+    && chown -R www-data:www-data storage bootstrap/cache
+
+EXPOSE 9000
+
+CMD ["php-fpm"]
+
+
+# =========================================================
+# NGINX WEB SERVER
+# =========================================================
+FROM nginx:1.27-alpine AS web
+
+COPY docker/nginx/default.conf /etc/nginx/conf.d/default.conf
+
+COPY --from=app /var/www/html/public /var/www/html/public
+
+WORKDIR /var/www/html
+
+EXPOSE 80

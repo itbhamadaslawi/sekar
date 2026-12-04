@@ -25,6 +25,9 @@ use App\Http\Controllers\PegawaiController;
 
 use App\Http\Controllers\InfografisController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\DosenController;
+    use App\Http\Controllers\SertifikatController;
+
 
 
 // =====================================================
@@ -63,17 +66,17 @@ Route::middleware(['auth', 'active'])->group(function () {
     // DASHBOARD
     // =================================================
 
-   Route::middleware('permission:dashboard.view')->group(function () {
-    Route::get('/dashboard', [DashboardController::class, 'index'])
-        ->name('dashboard');
-});
+    Route::middleware('permission:dashboard.view')->group(function () {
+        Route::get('/dashboard', [DashboardController::class, 'index'])
+            ->name('dashboard');
+    });
 
     // =================================================
 // INFOGRAFIS - SEMUA PENGGUNA BISA AKSES
 // =================================================
 
-   Route::get('/infografis', [InfografisController::class, 'index'])
-    ->name('infografis.index');
+    Route::get('/infografis', [InfografisController::class, 'index'])
+        ->name('infografis.index');
 
 
     // =================================================
@@ -361,6 +364,52 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::delete('/{pegawai}/riwayat/{jenis}/{id}', [PegawaiController::class, 'destroyRiwayat'])
             ->name('riwayat.destroy');
     });
+
+
+    // DATA DOSEN
+    Route::prefix('pegawai/dosen')->name('pegawai.dosen.')->group(function () {
+
+        // Seluruh Dosen
+        Route::get('/', [DosenController::class, 'index'])
+            ->name('index')
+            ->middleware('permission:pegawai.view');
+
+        // Sertifikasi Dosen
+        Route::get('/sertifikasi', [DosenController::class, 'sertifikasi'])
+            ->name('sertifikasi')
+            ->middleware('permission:pegawai.view');
+
+    });
+
+
+
+Route::prefix('pegawai/sertifikat')
+    ->name('pegawai.sertifikat.')
+    ->group(function () {
+
+        // Halaman utama sertifikat
+        Route::get('/', [SertifikatController::class, 'index'])
+            ->name('index')
+            ->middleware('permission:pegawai.view');
+
+        // Sertifikat Pendidik
+        Route::get('/pendidik', [SertifikatController::class, 'pendidik'])
+            ->name('pendidik')
+            ->middleware('permission:pegawai.view');
+
+        // Sertifikat Kompetensi
+        Route::get('/kompetensi', [SertifikatController::class, 'kompetensi'])
+            ->name('kompetensi')
+            ->middleware('permission:pegawai.view');
+
+        // Sertifikat Tendik
+        Route::get('/tendik', [SertifikatController::class, 'tendik'])
+            ->name('tendik')
+            ->middleware('permission:pegawai.view');
+
+    });
+
+
 
 
 });

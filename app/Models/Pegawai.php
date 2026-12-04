@@ -123,4 +123,13 @@ class Pegawai extends Model
             'id_pegawai'
         );
     }
+
+    public function serdos()
+    {
+        return $this->hasMany(
+            \App\Models\Serdos::class,
+            'pegawai_id',
+            'id_pegawai'
+        );
+    }
 }

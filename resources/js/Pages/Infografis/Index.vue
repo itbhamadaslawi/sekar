@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed } from "vue";
+import { ref, computed, nextTick } from "vue";
 import { Head } from "@inertiajs/vue3";
 import DashboardLayout from "@/Layouts/DashboardLayout.vue";
 
@@ -20,6 +20,7 @@ import {
 import { Doughnut, Bar, Line } from "vue-chartjs";
 
 import * as XLSX from "xlsx";
+import html2canvas from "html2canvas-pro";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 
@@ -89,6 +90,9 @@ const props = defineProps({
     default: "",
   },
 });
+
+// Area khusus untuk export grafik saja
+const grafikElement = ref(null);
 
 // ======================================================
 // FORMAT
@@ -635,6 +639,129 @@ const exportPdf = () => {
 };
 
 // ======================================================
+// EXPORT GRAFIK SAJA (TAMPILAN HTML)
+// ======================================================
+
+const exportGrafikPdf = async () => {
+  const area = grafikElement.value;
+
+  if (!area) {
+    alert("Area grafik tidak ditemukan.");
+    return;
+  }
+
+  const kartuGrafik = Array.from(area.querySelectorAll("[data-grafik-pdf-card]"));
+
+  if (!kartuGrafik.length) {
+    alert("Tidak ada grafik yang dapat diekspor.");
+    return;
+  }
+
+  try {
+    await nextTick();
+
+    if (document.fonts?.ready) {
+      await document.fonts.ready;
+    }
+
+    // Pastikan Chart.js selesai menggambar seluruh grafik.
+    await new Promise((resolve) => setTimeout(resolve, 500));
+
+    const pdf = new jsPDF({
+      orientation: "landscape",
+      unit: "mm",
+      format: "a4",
+      compress: true,
+    });
+
+    const pageWidth = pdf.internal.pageSize.getWidth();
+    const pageHeight = pdf.internal.pageSize.getHeight();
+    const marginX = 10;
+    const gapX = 7;
+    const gapY = 7;
+    const headerHeight = 18;
+    const footerY = pageHeight - 6;
+    const slotWidth = (pageWidth - marginX * 2 - gapX) / 2;
+    const slotHeight = 82;
+    const startY = 25;
+    const positions = [
+      { x: marginX, y: startY },
+      { x: marginX + slotWidth + gapX, y: startY },
+      { x: marginX, y: startY + slotHeight + gapY },
+      { x: marginX + slotWidth + gapX, y: startY + slotHeight + gapY },
+    ];
+
+    for (let index = 0; index < kartuGrafik.length; index++) {
+      const posisiDalamHalaman = index % 4;
+      const halaman = Math.floor(index / 4);
+
+      if (index > 0 && posisiDalamHalaman === 0) {
+        pdf.addPage();
+      }
+
+      const kartu = kartuGrafik[index];
+      const canvas = await html2canvas(kartu, {
+        scale: 2,
+        useCORS: true,
+        allowTaint: false,
+        backgroundColor: "#ffffff",
+        logging: false,
+        width: kartu.scrollWidth,
+        height: kartu.scrollHeight,
+        windowWidth: Math.max(kartu.scrollWidth, document.documentElement.clientWidth),
+        windowHeight: Math.max(kartu.scrollHeight, document.documentElement.clientHeight),
+        scrollX: 0,
+        scrollY: 0,
+      });
+
+      const image = canvas.toDataURL("image/jpeg", 0.94);
+      const scale = Math.min(slotWidth / canvas.width, slotHeight / canvas.height);
+      const imageWidth = canvas.width * scale;
+      const imageHeight = canvas.height * scale;
+      const position = positions[posisiDalamHalaman];
+      const x = position.x + (slotWidth - imageWidth) / 2;
+      const y = position.y + (slotHeight - imageHeight) / 2;
+
+      if (posisiDalamHalaman === 0) {
+        pdf.setFillColor(20, 83, 45);
+        pdf.rect(0, 0, pageWidth, 19, "F");
+        pdf.setTextColor(255, 255, 255);
+        pdf.setFont("helvetica", "bold");
+        pdf.setFontSize(13);
+        pdf.text("GRAFIK INFOGRAFIS KEPEGAWAIAN", marginX, 9);
+        pdf.setFont("helvetica", "normal");
+        pdf.setFontSize(8);
+        pdf.text(`SEKAR | Tanggal laporan: ${props.tanggalLaporan || "-"}`, marginX, 14);
+      }
+
+      // Bingkai ringan agar setiap grafik terpisah dan rapi.
+      pdf.setDrawColor(225, 232, 227);
+      pdf.setLineWidth(0.25);
+      pdf.roundedRect(position.x, position.y, slotWidth, slotHeight, 2, 2, "S");
+
+      pdf.addImage(image, "JPEG", x, y, imageWidth, imageHeight, undefined, "FAST");
+
+      if (posisiDalamHalaman === 3 || index === kartuGrafik.length - 1) {
+        pdf.setTextColor(110, 110, 110);
+        pdf.setFont("helvetica", "normal");
+        pdf.setFontSize(8);
+        pdf.text(
+          `SEKAR | Halaman ${halaman + 1} dari ${Math.ceil(kartuGrafik.length / 4)}`,
+          pageWidth / 2,
+          footerY,
+          { align: "center" }
+        );
+      }
+    }
+
+    pdf.save(`Grafik-Infografis-SEKAR-${new Date().toISOString().slice(0, 10)}.pdf`);
+  } catch (error) {
+    console.error("Export Grafik PDF gagal:", error);
+    alert("Gagal mengekspor grafik ke PDF. Silakan coba kembali.");
+  }
+};
+
+// ======================================================
 // DATA RIWAYAT
 // ======================================================
 
@@ -703,6 +830,15 @@ const daftarRiwayat = computed(() => [
         <div class="flex flex-wrap gap-2">
           <button
             type="button"
+            @click="exportGrafikPdf"
+            class="inline-flex items-center gap-2 rounded-xl bg-blue-600 px-4 py-3 text-sm font-semibold text-white shadow transition hover:bg-blue-700"
+          >
+            <ChartPie class="h-4 w-4" />
+            Export Grafik PDF
+          </button>
+
+          <button
+            type="button"
             @click="exportExcel"
             class="inline-flex items-center gap-2 rounded-xl bg-white px-4 py-3 text-sm font-semibold text-green-800 shadow transition hover:bg-green-50"
           >
@@ -769,154 +905,197 @@ const daftarRiwayat = computed(() => [
       </div>
     </section>
 
-    <!-- GRAFIK PROFIL -->
-    <section>
-      <div class="mb-4">
-        <h2 class="text-lg font-bold text-gray-800">Profil Pegawai</h2>
-        <p class="text-sm text-gray-500">
-          Distribusi pegawai berdasarkan karakteristik dan status
-        </p>
-      </div>
-
-      <div class="grid grid-cols-1 gap-5 lg:grid-cols-2">
-        <div class="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
-          <h3 class="font-semibold text-gray-800">Jenis Kelamin</h3>
-          <p class="mb-4 text-xs text-gray-400">
-            Distribusi pegawai berdasarkan jenis kelamin
+    <!-- AREA EXPORT GRAFIK SAJA -->
+    <div ref="grafikElement" class="space-y-6">
+      <!-- GRAFIK PROFIL -->
+      <section>
+        <div class="mb-4">
+          <h2 class="text-lg font-bold text-gray-800">Profil Pegawai</h2>
+          <p class="text-sm text-gray-500">
+            Distribusi pegawai berdasarkan karakteristik dan status
           </p>
-          <div class="h-72">
-            <Doughnut :data="chartJenisKelamin" :options="chartOptions" />
-          </div>
         </div>
 
-        <div class="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
-          <h3 class="font-semibold text-gray-800">Jenis Pegawai</h3>
-          <p class="mb-4 text-xs text-gray-400">Perbandingan kategori pegawai</p>
-          <div class="h-72">
-            <Doughnut :data="chartJenisPegawai" :options="chartOptions" />
+        <div class="grid grid-cols-1 gap-5 lg:grid-cols-2">
+          <div
+            data-grafik-pdf-card
+            class="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm"
+          >
+            <h3 class="font-semibold text-gray-800">Jenis Kelamin</h3>
+            <p class="mb-4 text-xs text-gray-400">
+              Distribusi pegawai berdasarkan jenis kelamin
+            </p>
+            <div class="h-72">
+              <Doughnut :data="chartJenisKelamin" :options="chartOptions" />
+            </div>
+          </div>
+
+          <div
+            data-grafik-pdf-card
+            class="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm"
+          >
+            <h3 class="font-semibold text-gray-800">Jenis Pegawai</h3>
+            <p class="mb-4 text-xs text-gray-400">Perbandingan kategori pegawai</p>
+            <div class="h-72">
+              <Doughnut :data="chartJenisPegawai" :options="chartOptions" />
+            </div>
+          </div>
+
+          <div
+            data-grafik-pdf-card
+            class="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm"
+          >
+            <h3 class="font-semibold text-gray-800">Status Pegawai</h3>
+            <p class="mb-4 text-xs text-gray-400">
+              Distribusi berdasarkan status pegawai
+            </p>
+            <div class="h-72">
+              <Doughnut :data="chartStatusPegawai" :options="chartOptions" />
+            </div>
+          </div>
+
+          <div
+            data-grafik-pdf-card
+            class="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm"
+          >
+            <h3 class="font-semibold text-gray-800">Agama</h3>
+            <p class="mb-4 text-xs text-gray-400">Distribusi agama pegawai</p>
+            <div class="h-72">
+              <Doughnut :data="chartAgama" :options="chartOptions" />
+            </div>
           </div>
         </div>
+      </section>
 
-        <div class="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
-          <h3 class="font-semibold text-gray-800">Status Pegawai</h3>
-          <p class="mb-4 text-xs text-gray-400">Distribusi berdasarkan status pegawai</p>
-          <div class="h-72">
-            <Doughnut :data="chartStatusPegawai" :options="chartOptions" />
-          </div>
-        </div>
-
-        <div class="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
-          <h3 class="font-semibold text-gray-800">Agama</h3>
-          <p class="mb-4 text-xs text-gray-400">Distribusi agama pegawai</p>
-          <div class="h-72">
-            <Doughnut :data="chartAgama" :options="chartOptions" />
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- GRAFIK PENDIDIKAN DAN JABATAN -->
-    <section>
-      <div class="mb-4">
-        <h2 class="text-lg font-bold text-gray-800">Pendidikan dan Jabatan</h2>
-        <p class="text-sm text-gray-500">
-          Informasi kualifikasi pendidikan dan jabatan pegawai
-        </p>
-      </div>
-
-      <div class="grid grid-cols-1 gap-5 lg:grid-cols-2">
-        <div class="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
-          <h3 class="font-semibold text-gray-800">Pendidikan Berdasarkan Jenjang</h3>
-          <div class="mt-4 h-72">
-            <Bar :data="chartPendidikan" :options="barOptions" />
-          </div>
-        </div>
-
-        <div class="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
-          <h3 class="font-semibold text-gray-800">Kepangkatan</h3>
-          <div class="mt-4 h-72">
-            <Bar :data="chartKepangkatan" :options="barOptions" />
-          </div>
-        </div>
-
-        <div class="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
-          <h3 class="font-semibold text-gray-800">Jabatan Fungsional</h3>
-          <div class="mt-4 h-72">
-            <Bar :data="chartFungsional" :options="barOptions" />
-          </div>
-        </div>
-
-        <div class="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
-          <h3 class="font-semibold text-gray-800">Jabatan Struktural</h3>
-          <div class="mt-4 h-72">
-            <Bar :data="chartStruktural" :options="barOptions" />
-          </div>
-        </div>
-
-        <div
-          class="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm lg:col-span-2"
-        >
-          <h3 class="font-semibold text-gray-800">Penempatan Pegawai</h3>
-          <div class="mt-4 h-72">
-            <Bar :data="chartPenempatan" :options="barOptions" />
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- TREN DAN PROFIL TAMBAHAN -->
-    <section>
-      <div class="mb-4">
-        <h2 class="text-lg font-bold text-gray-800">Tren dan Informasi Tambahan</h2>
-        <p class="text-sm text-gray-500">
-          Gambaran perkembangan dan karakteristik pegawai
-        </p>
-      </div>
-
-      <div class="grid grid-cols-1 gap-5 lg:grid-cols-2">
-        <div
-          class="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm lg:col-span-2"
-        >
-          <h3 class="font-semibold text-gray-800">
-            Tren Pegawai Berdasarkan Tahun Masuk
-          </h3>
-          <p class="mb-4 text-xs text-gray-400">
-            Jumlah pegawai berdasarkan tahun mulai bekerja
+      <!-- GRAFIK PENDIDIKAN DAN JABATAN -->
+      <section>
+        <div class="mb-4">
+          <h2 class="text-lg font-bold text-gray-800">Pendidikan dan Jabatan</h2>
+          <p class="text-sm text-gray-500">
+            Informasi kualifikasi pendidikan dan jabatan pegawai
           </p>
-          <div class="h-72">
-            <Line :data="chartTahunMasuk" :options="chartOptions" />
-          </div>
         </div>
 
-        <div class="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
-          <h3 class="font-semibold text-gray-800">Status Perkawinan</h3>
-          <div class="mt-4 h-64">
-            <Doughnut :data="chartPerkawinan" :options="chartOptions" />
+        <div class="grid grid-cols-1 gap-5 lg:grid-cols-2">
+          <div
+            data-grafik-pdf-card
+            class="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm"
+          >
+            <h3 class="font-semibold text-gray-800">Pendidikan Berdasarkan Jenjang</h3>
+            <div class="mt-4 h-72">
+              <Bar :data="chartPendidikan" :options="barOptions" />
+            </div>
           </div>
+
+          <div
+            data-grafik-pdf-card
+            class="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm"
+          >
+            <h3 class="font-semibold text-gray-800">Kepangkatan</h3>
+            <div class="mt-4 h-72">
+              <Bar :data="chartKepangkatan" :options="barOptions" />
+            </div>
+          </div>
+
+          <div
+            data-grafik-pdf-card
+            class="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm"
+          >
+            <h3 class="font-semibold text-gray-800">Jabatan Fungsional</h3>
+            <div class="mt-4 h-72">
+              <Bar :data="chartFungsional" :options="barOptions" />
+            </div>
+          </div>
+
+          <div
+            data-grafik-pdf-card
+            class="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm"
+          >
+            <h3 class="font-semibold text-gray-800">Jabatan Struktural</h3>
+            <div class="mt-4 h-72">
+              <Bar :data="chartStruktural" :options="barOptions" />
+            </div>
+          </div>
+
+          <div
+            data-grafik-pdf-card
+            class="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm lg:col-span-2"
+          >
+            <h3 class="font-semibold text-gray-800">Penempatan Pegawai</h3>
+            <div class="mt-4 h-72">
+              <Bar :data="chartPenempatan" :options="barOptions" />
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- TREN DAN PROFIL TAMBAHAN -->
+      <section>
+        <div class="mb-4">
+          <h2 class="text-lg font-bold text-gray-800">Tren dan Informasi Tambahan</h2>
+          <p class="text-sm text-gray-500">
+            Gambaran perkembangan dan karakteristik pegawai
+          </p>
         </div>
 
-        <div class="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
-          <h3 class="font-semibold text-gray-800">Kewarganegaraan</h3>
-          <div class="mt-4 h-64">
-            <Doughnut :data="chartWarganegara" :options="chartOptions" />
+        <div class="grid grid-cols-1 gap-5 lg:grid-cols-2">
+          <div
+            data-grafik-pdf-card
+            class="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm lg:col-span-2"
+          >
+            <h3 class="font-semibold text-gray-800">
+              Tren Pegawai Berdasarkan Tahun Masuk
+            </h3>
+            <p class="mb-4 text-xs text-gray-400">
+              Jumlah pegawai berdasarkan tahun mulai bekerja
+            </p>
+            <div class="h-72">
+              <Line :data="chartTahunMasuk" :options="chartOptions" />
+            </div>
           </div>
-        </div>
 
-        <div class="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
-          <h3 class="font-semibold text-gray-800">Data Disabilitas</h3>
-          <div class="mt-4 h-64">
-            <Doughnut :data="chartDisabilitas" :options="chartOptions" />
+          <div
+            data-grafik-pdf-card
+            class="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm"
+          >
+            <h3 class="font-semibold text-gray-800">Status Perkawinan</h3>
+            <div class="mt-4 h-64">
+              <Doughnut :data="chartPerkawinan" :options="chartOptions" />
+            </div>
           </div>
-        </div>
 
-        <div class="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm">
-          <h3 class="font-semibold text-gray-800">Dokumen Kepegawaian</h3>
-          <div class="mt-4 h-64">
-            <Bar :data="chartDokumen" :options="barOptions" />
+          <div
+            data-grafik-pdf-card
+            class="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm"
+          >
+            <h3 class="font-semibold text-gray-800">Kewarganegaraan</h3>
+            <div class="mt-4 h-64">
+              <Doughnut :data="chartWarganegara" :options="chartOptions" />
+            </div>
+          </div>
+
+          <div
+            data-grafik-pdf-card
+            class="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm"
+          >
+            <h3 class="font-semibold text-gray-800">Data Disabilitas</h3>
+            <div class="mt-4 h-64">
+              <Doughnut :data="chartDisabilitas" :options="chartOptions" />
+            </div>
+          </div>
+
+          <div
+            data-grafik-pdf-card
+            class="rounded-2xl border border-gray-100 bg-white p-5 shadow-sm"
+          >
+            <h3 class="font-semibold text-gray-800">Dokumen Kepegawaian</h3>
+            <div class="mt-4 h-64">
+              <Bar :data="chartDokumen" :options="barOptions" />
+            </div>
           </div>
         </div>
-      </div>
-    </section>
+      </section>
+    </div>
 
     <!-- RINGKASAN RIWAYAT -->
     <section>
