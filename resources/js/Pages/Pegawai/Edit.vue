@@ -21,6 +21,7 @@ import {
   Camera,
   FileText,
   Upload,
+  Eye,
 } from "lucide-vue-next";
 
 const props = defineProps({
@@ -42,22 +43,14 @@ const props = defineProps({
 });
 
 const activeTab = ref("pribadi");
-
 const fotoPreview = ref(props.pegawai.foto ? `/storage/${props.pegawai.foto}` : null);
 
-const toast = ref({
-  show: false,
-  message: "",
-  type: "success",
-});
-
+const toast = ref({ show: false, message: "", type: "success" });
 let toastTimer = null;
 
 function showToast(message, type = "success") {
   toast.value = { show: true, message, type };
-
   clearTimeout(toastTimer);
-
   toastTimer = setTimeout(() => {
     toast.value.show = false;
   }, 3000);
@@ -93,15 +86,11 @@ const form = useForm({
   is_dosen: Number(props.pegawai.is_dosen) === 1,
 });
 
-// =====================================================
-// AKSES SERDOS KHUSUS DOSEN
-// =====================================================
-
-const pegawaiDosen = computed(() => {
-  return ["DOSEN TETAP", "DOSEN TIDAK TETAP"].includes(
+const pegawaiDosen = computed(() =>
+  ["DOSEN TETAP", "DOSEN TIDAK TETAP"].includes(
     String(form.jenis_pegawai ?? "").toUpperCase()
-  );
-});
+  )
+);
 
 watch(
   () => form.jenis_pegawai,
@@ -118,7 +107,6 @@ watch(
 
 function pilihFoto(event) {
   const file = event.target.files?.[0];
-
   if (!file) return;
 
   if (!["image/jpeg", "image/png"].includes(file.type)) {
@@ -138,7 +126,7 @@ function pilihFoto(event) {
 }
 
 // =====================================================
-// SIMPAN DATA PEGAWAI
+// SIMPAN PEGAWAI
 // =====================================================
 
 function simpanPegawai() {
@@ -152,15 +140,11 @@ function simpanPegawai() {
     .post(`/pegawai/${props.pegawai.id_pegawai}`, {
       forceFormData: true,
       preserveScroll: true,
-
       onSuccess: () => {
         form.foto = null;
         showToast("Data pegawai berhasil diperbarui.");
       },
-
-      onError: () => {
-        showToast("Periksa kembali data pegawai.", "error");
-      },
+      onError: () => showToast("Periksa kembali data pegawai.", "error"),
     });
 }
 
@@ -181,11 +165,7 @@ const tabs = computed(() => {
   ];
 
   if (pegawaiDosen.value) {
-    daftar.push({
-      id: "serdos",
-      label: "Serdos",
-      icon: BadgeCheck,
-    });
+    daftar.push({ id: "serdos", label: "Serdos", icon: BadgeCheck });
   }
 
   return daftar;
@@ -201,9 +181,7 @@ const riwayatSections = computed(() => ({
   serdos: props.riwayatSerdos ?? [],
 }));
 
-const daftarRiwayat = computed(() => {
-  return riwayatSections.value[activeTab.value] ?? [];
-});
+const daftarRiwayat = computed(() => riwayatSections.value[activeTab.value] ?? []);
 
 const jumlahRiwayat = computed(() => ({
   pendidikan: riwayatSections.value.pendidikan.length,
@@ -220,7 +198,7 @@ function judulTab(id) {
 }
 
 // =====================================================
-// REFERENSI DINAMIS
+// REFERENSI
 // =====================================================
 
 const referensiMap = {
@@ -228,27 +206,22 @@ const referensiMap = {
     data: props.refPendidikan ?? [],
     id: ["id_pendidikan", "pendidikan_id", "id"],
   },
-
   kepangkatan: {
     data: props.refKepangkatan ?? [],
     id: ["id_kepangkatan", "id_pangkat", "pangkat_id", "id"],
   },
-
   fungsional: {
     data: props.refFungsional ?? [],
     id: ["id_fungsional", "fungsional_id", "id"],
   },
-
   struktural: {
     data: props.refStruktural ?? [],
     id: ["id_struktural", "struktural_id", "id"],
   },
-
   penempatan: {
     data: props.refPenempatan ?? [],
     id: ["id_penempatan", "penempatan_id", "id"],
   },
-
   dokumen: {
     data: props.refDokumen ?? [],
     id: ["id_dokumen", "dokumen_id", "id"],
@@ -256,6 +229,7 @@ const referensiMap = {
 };
 
 function referensiValue(item, jenis) {
+  if (!item) return "";
   const keys = referensiMap[jenis]?.id ?? [];
 
   for (const key of keys) {
@@ -268,8 +242,9 @@ function referensiValue(item, jenis) {
 }
 
 function referensiLabel(item, jenis) {
-  const idKey = referensiMap[jenis]?.id ?? [];
+  if (!item) return "-";
 
+  const idKey = referensiMap[jenis]?.id ?? [];
   const candidates = [
     "pendidikan",
     "nama_pendidikan",
@@ -293,7 +268,8 @@ function referensiLabel(item, jenis) {
     if (
       item[key] !== undefined &&
       !idKey.includes(key) &&
-      typeof item[key] === "string"
+      typeof item[key] === "string" &&
+      item[key].trim() !== ""
     ) {
       return item[key];
     }
@@ -311,16 +287,23 @@ function referensiLabel(item, jenis) {
   return entry?.[1] ?? referensiValue(item, jenis);
 }
 
-function namaReferensi(jenis, id) {
-  const item = (referensiMap[jenis]?.data ?? []).find(
-    (row) => String(referensiValue(row, jenis)) === String(id)
-  );
+function dataReferensi(jenis, id) {
+  if (id === undefined || id === null || id === "") return null;
 
+  return (
+    referensiMap[jenis]?.data.find(
+      (row) => String(referensiValue(row, jenis)) === String(id)
+    ) ?? null
+  );
+}
+
+function namaReferensi(jenis, id) {
+  const item = dataReferensi(jenis, id);
   return item ? referensiLabel(item, jenis) : id ?? "-";
 }
 
 // =====================================================
-// KONFIGURASI FORM RIWAYAT
+// KONFIGURASI RIWAYAT
 // =====================================================
 
 const konfigurasi = {
@@ -409,12 +392,7 @@ const konfigurasi = {
         type: "select",
         ref: "struktural",
       },
-      {
-        key: "penempatan_id",
-        label: "Penempatan",
-        type: "select",
-        ref: "penempatan",
-      },
+      { key: "penempatan_id", label: "Penempatan", type: "select", ref: "penempatan" },
       { key: "no_sk", label: "Nomor SK", type: "text", required: true },
       { key: "tmt_sk", label: "TMT SK", type: "date", required: true },
       { key: "dokumen", label: "Dokumen SK", type: "file" },
@@ -456,16 +434,19 @@ const konfigurasi = {
     ],
   },
 
+  // DOKUMEN:
+  // nama_dokumen menyimpan NAMA FILE saja.
+  // Jenis dokumen disimpan pada dokumen_id.
   dokumen: {
     primary: "id_ryt_dokumen",
     fields: [
       { key: "dokumen_id", label: "Jenis Dokumen", type: "select", ref: "dokumen" },
-      { key: "nama_dokumen", label: "Nama Dokumen", type: "text" },
+      { key: "nama_dokumen", label: "File Dokumen", type: "file" },
       { key: "keterangan", label: "Keterangan", type: "textarea" },
     ],
     columns: [
       { key: "dokumen_id", label: "Jenis Dokumen", ref: "dokumen" },
-      { key: "nama_dokumen", label: "Nama Dokumen" },
+      { key: "nama_dokumen", label: "File Dokumen", file: true },
       { key: "keterangan", label: "Keterangan" },
       { key: "created_at", label: "Tanggal", date: true },
     ],
@@ -474,23 +455,9 @@ const konfigurasi = {
   serdos: {
     primary: "id_serdos",
     fields: [
-      {
-        key: "tahun",
-        label: "Tahun Sertifikasi",
-        type: "number",
-        required: true,
-      },
-      {
-        key: "sk_serdos",
-        label: "Nomor SK Serdos",
-        type: "text",
-        required: true,
-      },
-      {
-        key: "tunjangan",
-        label: "Tunjangan",
-        type: "text",
-      },
+      { key: "tahun", label: "Tahun Sertifikasi", type: "number", required: true },
+      { key: "sk_serdos", label: "Nomor SK Serdos", type: "text", required: true },
+      { key: "tunjangan", label: "Tunjangan", type: "text" },
       {
         key: "status",
         label: "Status Serdos",
@@ -510,22 +477,16 @@ const konfigurasi = {
   },
 };
 
-const configAktif = computed(() => {
-  return konfigurasi[activeTab.value] ?? null;
-});
-
-const kolomAktif = computed(() => {
-  return configAktif.value?.columns ?? [];
-});
+const configAktif = computed(() => konfigurasi[activeTab.value] ?? null);
+const kolomAktif = computed(() => configAktif.value?.columns ?? []);
 
 // =====================================================
-// MODAL TAMBAH / EDIT RIWAYAT
+// MODAL TAMBAH / EDIT
 // =====================================================
 
 const modalRiwayat = ref(false);
 const modeRiwayat = ref("create");
 const itemEdit = ref(null);
-
 const riwayatForm = useForm({});
 
 function pastikanAksesRiwayat() {
@@ -534,13 +495,11 @@ function pastikanAksesRiwayat() {
     activeTab.value = "kepegawaian";
     return false;
   }
-
   return true;
 }
 
 function dataKosong(jenis) {
   const config = konfigurasi[jenis];
-
   if (!config) return {};
 
   const data = {};
@@ -565,11 +524,9 @@ function bukaTambah() {
 
   modeRiwayat.value = "create";
   itemEdit.value = null;
-
   riwayatForm.clearErrors();
   riwayatForm.defaults(dataKosong(activeTab.value));
   riwayatForm.reset();
-
   modalRiwayat.value = true;
 }
 
@@ -583,6 +540,7 @@ function bukaEdit(item) {
 
   for (const field of konfigurasi[activeTab.value].fields) {
     if (field.type === "file") {
+      // File lama tidak dikirim ulang.
       data[field.key] = null;
     } else {
       data[field.key] = item[field.key] ?? "";
@@ -592,13 +550,11 @@ function bukaEdit(item) {
   riwayatForm.clearErrors();
   riwayatForm.defaults(data);
   riwayatForm.reset();
-
   modalRiwayat.value = true;
 }
 
 function tutupModal() {
   if (riwayatForm.processing) return;
-
   modalRiwayat.value = false;
   itemEdit.value = null;
   riwayatForm.clearErrors();
@@ -609,43 +565,34 @@ function simpanRiwayat() {
 
   const jenis = activeTab.value;
   const pegawaiId = props.pegawai.id_pegawai;
-
   const url = `/pegawai/${pegawaiId}/riwayat/${jenis}`;
 
   const options = {
     forceFormData: true,
     preserveScroll: true,
-
     onSuccess: () => {
       modalRiwayat.value = false;
       itemEdit.value = null;
-
       showToast(
         modeRiwayat.value === "create"
           ? "Riwayat berhasil ditambahkan."
           : "Riwayat berhasil diperbarui."
       );
     },
-
-    onError: () => {
-      showToast("Periksa kembali data riwayat.", "error");
-    },
+    onError: () => showToast("Periksa kembali data riwayat.", "error"),
   };
 
   if (modeRiwayat.value === "create") {
     riwayatForm.post(url, options);
   } else {
     riwayatForm
-      .transform((data) => ({
-        ...data,
-        _method: "PUT",
-      }))
+      .transform((data) => ({ ...data, _method: "PUT" }))
       .post(`${url}/${itemEdit.value[configAktif.value.primary]}`, options);
   }
 }
 
 // =====================================================
-// MODAL KONFIRMASI HAPUS RIWAYAT
+// HAPUS RIWAYAT
 // =====================================================
 
 const modalHapus = ref(false);
@@ -654,14 +601,12 @@ const hapusProcessing = ref(false);
 
 function bukaKonfirmasiHapus(item) {
   if (!pastikanAksesRiwayat()) return;
-
   itemHapus.value = item;
   modalHapus.value = true;
 }
 
 function tutupKonfirmasiHapus() {
   if (hapusProcessing.value) return;
-
   modalHapus.value = false;
   itemHapus.value = null;
 }
@@ -686,17 +631,12 @@ function prosesHapusRiwayat() {
 
   router.delete(`/pegawai/${props.pegawai.id_pegawai}/riwayat/${jenis}/${id}`, {
     preserveScroll: true,
-
     onSuccess: () => {
       modalHapus.value = false;
       itemHapus.value = null;
       showToast("Riwayat berhasil dihapus.");
     },
-
-    onError: () => {
-      showToast("Riwayat gagal dihapus.", "error");
-    },
-
+    onError: () => showToast("Riwayat gagal dihapus.", "error"),
     onFinish: () => {
       hapusProcessing.value = false;
     },
@@ -711,7 +651,6 @@ function formatTanggal(value) {
   if (!value) return "-";
 
   const date = new Date(value);
-
   if (Number.isNaN(date.getTime())) return value;
 
   return new Intl.DateTimeFormat("id-ID", {
@@ -723,15 +662,25 @@ function formatTanggal(value) {
 
 function nilaiKolom(item, column) {
   if (column.key === "tahun") {
-    if (activeTab.value === "serdos") {
-      return item.tahun ?? "-";
-    }
-
+    if (activeTab.value === "serdos") return item.tahun ?? "-";
     return `${item.tahun_masuk ?? "-"} - ${item.tahun_lulus ?? "-"}`;
   }
 
   if (column.key === "masa_kerja") {
     return `${item.lama_tahun ?? 0} Tahun ${item.lama_bulan ?? 0} Bulan`;
+  }
+
+  if (activeTab.value === "penempatan" && column.key === "penempatan_id") {
+    const referensi = dataReferensi("penempatan", item.penempatan_id);
+    const namaPenempatan =
+      referensi?.penempatan ??
+      referensi?.nama_penempatan ??
+      namaReferensi("penempatan", item.penempatan_id);
+    const keterangan = referensi?.keterangan;
+
+    return keterangan && String(keterangan).trim() !== ""
+      ? `${namaPenempatan} (${keterangan})`
+      : namaPenempatan ?? "-";
   }
 
   if (column.ref) {
@@ -742,48 +691,47 @@ function nilaiKolom(item, column) {
 }
 
 // =====================================================
-// PERBAIKAN AKSES DOKUMEN
+// AKSES DOKUMEN
 // =====================================================
+
+const folderDokumen = {
+  pendidikan: "pendidikan",
+  kepangkatan: "kepangkatan",
+  fungsional: "fungsional",
+  struktural: "struktural",
+  penempatan: "sk_penempatan",
+  dokumen: "dokumen",
+};
 
 function urlDokumen(path, jenis = activeTab.value) {
   if (!path) return null;
 
   let filePath = String(path).trim();
-
   if (!filePath) return null;
 
-  // URL eksternal tidak perlu diubah.
   if (/^(https?:)?\/\//i.test(filePath)) {
     return filePath;
   }
 
-  // Samakan separator Windows dan Linux.
   filePath = filePath.replace(/\\/g, "/");
-
-  // Hilangkan slash di awal.
   filePath = filePath.replace(/^\/+/, "");
 
-  // Hilangkan prefix yang mungkin tersimpan di database.
-  filePath = filePath.replace(/^public\//i, "");
-  filePath = filePath.replace(/^storage\//i, "");
-
-  // Jika database hanya menyimpan nama file,
-  // tambahkan folder sesuai jenis riwayat.
-  if (!filePath.includes("/")) {
-    const folderRiwayat = [
-      "pendidikan",
-      "kepangkatan",
-      "fungsional",
-      "struktural",
-      "penempatan",
-    ];
-
-    if (folderRiwayat.includes(jenis)) {
-      filePath = `pegawai/${jenis}/${filePath}`;
-    }
+  // Tab Dokumen menggunakan folder public/dokumen.
+  // Database hanya menyimpan nama file, bukan path.
+  if (jenis === "dokumen") {
+    const namaFile = filePath.split("/").pop();
+    return `/storage/dokumen/${encodeURIComponent(namaFile)}`;
   }
 
-  // Encode setiap bagian path tanpa menghilangkan separator "/".
+  filePath = filePath.replace(
+    /^(storage\/app\/public\/|app\/public\/|public\/storage\/|public\/|storage\/)/i,
+    ""
+  );
+
+  if (!filePath.includes("/") && folderDokumen[jenis]) {
+    filePath = `${folderDokumen[jenis]}/${filePath}`;
+  }
+
   const encodedPath = filePath
     .split("/")
     .filter(Boolean)
@@ -793,15 +741,22 @@ function urlDokumen(path, jenis = activeTab.value) {
   return `/storage/${encodedPath}`;
 }
 
-function bukaDokumen(path) {
-  const url = urlDokumen(path);
+function bukaDokumen(path, jenis = activeTab.value) {
+  const url = urlDokumen(path, jenis);
 
   if (!url) {
     showToast("Lokasi dokumen tidak ditemukan.", "error");
     return;
   }
 
-  window.open(url, "_blank", "noopener,noreferrer");
+  const tab = window.open(url, "_blank");
+
+  if (!tab) {
+    showToast("Dokumen tidak dapat dibuka. Izinkan pop-up browser.", "error");
+    return;
+  }
+
+  tab.opener = null;
 }
 </script>
 
@@ -814,17 +769,13 @@ function bukaDokumen(path) {
       <div class="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div>
           <div class="mb-2 flex items-center gap-2 text-sm text-slate-500">
-            <Link href="/pegawai" class="hover:text-green-700"> Data Pegawai </Link>
-
+            <Link href="/pegawai" class="hover:text-green-700">Data Pegawai</Link>
             <span>/</span>
-
-            <span class="font-medium text-green-800"> Edit Pegawai </span>
+            <span class="font-medium text-green-800">Edit Pegawai</span>
           </div>
-
           <h1 class="text-2xl font-bold tracking-tight text-slate-800">
             Edit Data Pegawai
           </h1>
-
           <p class="mt-1 text-sm text-slate-500">
             Kelola informasi pribadi, kepegawaian, dan riwayat pegawai.
           </p>
@@ -838,7 +789,6 @@ function bukaDokumen(path) {
             <ArrowLeft :size="17" />
             Kembali
           </Link>
-
           <button
             type="button"
             @click="simpanPegawai"
@@ -856,7 +806,6 @@ function bukaDokumen(path) {
         <div
           class="h-2 bg-gradient-to-r from-green-800 via-green-600 to-yellow-400"
         ></div>
-
         <div class="flex flex-col gap-5 p-5 md:flex-row md:items-center">
           <div class="relative h-24 w-24 shrink-0">
             <img
@@ -865,21 +814,18 @@ function bukaDokumen(path) {
               class="h-24 w-24 rounded-2xl border-4 border-white object-cover shadow-md"
               alt="Foto pegawai"
             />
-
             <div
               v-else
               class="flex h-24 w-24 items-center justify-center rounded-2xl bg-green-50 text-green-800"
             >
               <UserRound :size="40" />
             </div>
-
             <label
               for="foto"
               class="absolute -bottom-2 -right-2 flex h-9 w-9 cursor-pointer items-center justify-center rounded-full border-2 border-white bg-yellow-400 text-green-950 shadow"
             >
               <Camera :size="17" />
             </label>
-
             <input
               id="foto"
               type="file"
@@ -896,7 +842,6 @@ function bukaDokumen(path) {
                 {{ form.nama }}
                 {{ form.gelar_belakang ? ", " + form.gelar_belakang : "" }}
               </h2>
-
               <span
                 :class="
                   form.is_active
@@ -907,7 +852,6 @@ function bukaDokumen(path) {
               >
                 {{ form.is_active ? "Aktif" : "Tidak Aktif" }}
               </span>
-
               <span
                 v-if="pegawaiDosen"
                 class="rounded-full bg-blue-100 px-3 py-1 text-xs font-bold text-blue-700"
@@ -915,11 +859,7 @@ function bukaDokumen(path) {
                 Dosen
               </span>
             </div>
-
-            <p class="mt-1 text-sm text-slate-500">
-              {{ form.jenis_pegawai || "-" }}
-            </p>
-
+            <p class="mt-1 text-sm text-slate-500">{{ form.jenis_pegawai || "-" }}</p>
             <div class="mt-3 flex flex-wrap gap-x-5 gap-y-2 text-xs text-slate-500">
               <span>NIK: {{ form.nik || "-" }}</span>
               <span>NIPY: {{ form.nipy || "-" }}</span>
@@ -947,7 +887,6 @@ function bukaDokumen(path) {
             >
               <component :is="tab.icon" :size="17" />
               {{ tab.label }}
-
               <span
                 v-if="jumlahRiwayat[tab.id] !== undefined"
                 class="rounded-full bg-slate-100 px-2 py-0.5 text-xs text-slate-600"
@@ -980,20 +919,15 @@ function bukaDokumen(path) {
                   {{ form.errors.gelar_depan }}
                 </p>
               </div>
-
               <div class="md:col-span-2">
                 <label class="label">Nama Lengkap *</label>
                 <input v-model="form.nama" class="field" />
-                <p v-if="form.errors.nama" class="error">
-                  {{ form.errors.nama }}
-                </p>
+                <p v-if="form.errors.nama" class="error">{{ form.errors.nama }}</p>
               </div>
-
               <div>
                 <label class="label">Gelar Belakang</label>
                 <input v-model="form.gelar_belakang" class="field" />
               </div>
-
               <div>
                 <label class="label">Tempat Lahir *</label>
                 <input v-model="form.tmp_lahir" class="field" />
@@ -1001,7 +935,6 @@ function bukaDokumen(path) {
                   {{ form.errors.tmp_lahir }}
                 </p>
               </div>
-
               <div>
                 <label class="label">Tanggal Lahir *</label>
                 <input v-model="form.tgl_lahir" type="date" class="field" />
@@ -1009,7 +942,6 @@ function bukaDokumen(path) {
                   {{ form.errors.tgl_lahir }}
                 </p>
               </div>
-
               <div>
                 <label class="label">Jenis Kelamin *</label>
                 <select v-model="form.jk" class="field">
@@ -1017,7 +949,6 @@ function bukaDokumen(path) {
                   <option value="Perempuan">Perempuan</option>
                 </select>
               </div>
-
               <div>
                 <label class="label">Nama Ibu Kandung *</label>
                 <input v-model="form.ibu_kandung" class="field" />
@@ -1025,12 +956,10 @@ function bukaDokumen(path) {
                   {{ form.errors.ibu_kandung }}
                 </p>
               </div>
-
               <div>
                 <label class="label">Kewarganegaraan *</label>
                 <input v-model="form.warganegara" class="field" />
               </div>
-
               <div>
                 <label class="label">Agama *</label>
                 <select v-model="form.agama_id" class="field">
@@ -1047,15 +976,11 @@ function bukaDokumen(path) {
                   {{ form.errors.agama_id }}
                 </p>
               </div>
-
               <div>
                 <label class="label">NIK *</label>
                 <input v-model="form.nik" maxlength="16" class="field" />
-                <p v-if="form.errors.nik" class="error">
-                  {{ form.errors.nik }}
-                </p>
+                <p v-if="form.errors.nik" class="error">{{ form.errors.nik }}</p>
               </div>
-
               <div>
                 <label class="label">Status Perkawinan *</label>
                 <select v-model="form.perkawinan" class="field">
@@ -1063,7 +988,6 @@ function bukaDokumen(path) {
                   <option value="Kawin">Kawin</option>
                 </select>
               </div>
-
               <div>
                 <label class="label">Disabilitas *</label>
                 <select v-model="form.disabilitas" class="field">
@@ -1071,15 +995,11 @@ function bukaDokumen(path) {
                   <option value="DISABILITAS">Disabilitas</option>
                 </select>
               </div>
-
               <div class="md:col-span-2 lg:col-span-3">
                 <label class="label">Alamat Lengkap *</label>
                 <textarea v-model="form.alamat" rows="3" class="field"></textarea>
-                <p v-if="form.errors.alamat" class="error">
-                  {{ form.errors.alamat }}
-                </p>
+                <p v-if="form.errors.alamat" class="error">{{ form.errors.alamat }}</p>
               </div>
-
               <div>
                 <label class="label">Kabupaten/Kota *</label>
                 <input v-model="form.kabupaten" class="field" />
@@ -1107,7 +1027,6 @@ function bukaDokumen(path) {
                   <option value="PNS">PNS</option>
                 </select>
               </div>
-
               <div>
                 <label class="label">Kepegawaian *</label>
                 <select v-model="form.kepegawaian" class="field">
@@ -1116,7 +1035,6 @@ function bukaDokumen(path) {
                   <option value="PEGAWAI TETAP">PEGAWAI TETAP</option>
                 </select>
               </div>
-
               <div>
                 <label class="label">Jenis Pegawai *</label>
                 <select v-model="form.jenis_pegawai" class="field">
@@ -1126,17 +1044,14 @@ function bukaDokumen(path) {
                   <option value="DOSEN TIDAK TETAP">DOSEN TIDAK TETAP</option>
                 </select>
               </div>
-
               <div>
                 <label class="label">NIPY</label>
                 <input v-model="form.nipy" class="field" />
               </div>
-
               <div>
                 <label class="label">NIDN</label>
                 <input v-model="form.nidn" maxlength="12" class="field" />
               </div>
-
               <div>
                 <label class="label">Tahun Masuk *</label>
                 <input v-model="form.tahun_masuk" maxlength="4" class="field" />
@@ -1152,7 +1067,6 @@ function bukaDokumen(path) {
                   <p class="text-sm font-semibold text-slate-700">Status Aktif</p>
                   <p class="text-xs text-slate-500">Pegawai masih aktif bekerja</p>
                 </div>
-
                 <button
                   type="button"
                   @click="form.is_active = !form.is_active"
@@ -1173,7 +1087,6 @@ function bukaDokumen(path) {
                   <p class="text-sm font-semibold text-slate-700">Status Dosen</p>
                   <p class="text-xs text-slate-500">Penanda pegawai dosen</p>
                 </div>
-
                 <button
                   type="button"
                   @click="form.is_dosen = !form.is_dosen"
@@ -1198,12 +1111,10 @@ function bukaDokumen(path) {
                 <h3 class="text-lg font-bold text-slate-800">
                   Riwayat {{ judulTab(activeTab) }}
                 </h3>
-
                 <p class="text-sm text-slate-500">
                   Kelola data riwayat {{ judulTab(activeTab).toLowerCase() }} pegawai.
                 </p>
               </div>
-
               <button
                 type="button"
                 @click="bukaTambah"
@@ -1214,16 +1125,13 @@ function bukaDokumen(path) {
               </button>
             </div>
 
-            <!-- INFORMASI SERDOS -->
             <div
               v-if="activeTab === 'serdos'"
               class="mb-5 flex items-start gap-3 rounded-xl border border-blue-100 bg-blue-50 p-4"
             >
               <BadgeCheck :size="22" class="mt-0.5 shrink-0 text-blue-700" />
-
               <div>
                 <p class="text-sm font-semibold text-blue-900">Data Sertifikasi Dosen</p>
-
                 <p class="mt-1 text-xs leading-relaxed text-blue-700">
                   Bagian ini khusus untuk dosen tetap dan dosen tidak tetap. Kelola tahun
                   sertifikasi, nomor SK Serdos, tunjangan, dan status sertifikasi dosen.
@@ -1231,7 +1139,6 @@ function bukaDokumen(path) {
               </div>
             </div>
 
-            <!-- TABEL RIWAYAT -->
             <div class="overflow-x-auto rounded-xl border border-slate-200">
               <table class="w-full min-w-[750px] text-left text-sm">
                 <thead class="bg-green-50 text-xs uppercase tracking-wide text-green-900">
@@ -1239,11 +1146,9 @@ function bukaDokumen(path) {
                     <th v-for="column in kolomAktif" :key="column.key" class="px-4 py-3">
                       {{ column.label }}
                     </th>
-
                     <th class="px-4 py-3 text-center">Aksi</th>
                   </tr>
                 </thead>
-
                 <tbody class="divide-y divide-slate-100">
                   <tr
                     v-for="item in daftarRiwayat"
@@ -1259,14 +1164,13 @@ function bukaDokumen(path) {
                         <button
                           v-if="item[column.key]"
                           type="button"
-                          @click="bukaDokumen(item[column.key])"
-                          class="inline-flex items-center gap-1 font-semibold text-green-700 hover:underline"
+                          @click="bukaDokumen(item[column.key], activeTab)"
+                          class="inline-flex items-center gap-2 rounded-lg bg-green-50 px-3 py-2 text-xs font-semibold text-green-700 transition hover:bg-green-100"
                         >
-                          <FileText :size="15" />
-                          Lihat
+                          <Eye :size="15" />
+                          Lihat Berkas
                         </button>
-
-                        <span v-else>-</span>
+                        <span v-else class="text-slate-400">-</span>
                       </template>
 
                       <template v-else-if="column.status">
@@ -1314,7 +1218,6 @@ function bukaDokumen(path) {
                         >
                           <Pencil :size="16" />
                         </button>
-
                         <button
                           type="button"
                           @click="hapusRiwayat(item)"
@@ -1334,11 +1237,9 @@ function bukaDokumen(path) {
                       >
                         <Files :size="23" />
                       </div>
-
                       <p class="mt-3 font-semibold text-slate-700">
                         Belum ada riwayat {{ judulTab(activeTab).toLowerCase() }}
                       </p>
-
                       <p class="mt-1 text-sm text-slate-400">
                         Klik tombol Tambah untuk memasukkan data.
                       </p>
@@ -1364,7 +1265,6 @@ function bukaDokumen(path) {
             Kembali ke daftar pegawai
           </span>
         </Link>
-
         <button
           type="button"
           @click="simpanPegawai"
@@ -1394,10 +1294,8 @@ function bukaDokumen(path) {
               {{ modeRiwayat === "create" ? "Tambah" : "Edit" }}
               Riwayat {{ judulTab(activeTab) }}
             </h3>
-
             <p class="mt-1 text-xs text-slate-500">Lengkapi informasi riwayat pegawai.</p>
           </div>
-
           <button
             type="button"
             @click="tutupModal"
@@ -1421,7 +1319,6 @@ function bukaDokumen(path) {
                 class="field"
               >
                 <option value="">Pilih {{ field.label }}</option>
-
                 <option
                   v-for="item in referensiMap[field.ref].data"
                   :key="referensiValue(item, field.ref)"
@@ -1452,44 +1349,71 @@ function bukaDokumen(path) {
                 class="field"
               ></textarea>
 
+              <!-- INPUT FILE -->
               <div v-else-if="field.type === 'file'">
-                <label
-                  class="flex cursor-pointer items-center gap-3 rounded-xl border border-dashed border-green-300 bg-green-50/50 p-4 hover:bg-green-50"
-                >
-                  <Upload class="text-green-700" :size="22" />
+                <div class="space-y-3">
+                  <label
+                    class="flex cursor-pointer items-center gap-3 rounded-xl border border-dashed border-green-300 bg-green-50/50 p-4 hover:bg-green-50"
+                  >
+                    <Upload class="shrink-0 text-green-700" :size="22" />
+                    <div class="min-w-0 flex-1">
+                      <p class="text-sm font-semibold text-green-800">
+                        Pilih file dokumen
+                      </p>
+                      <p class="text-xs text-slate-500">
+                        PDF, JPG, JPEG atau PNG. Maksimal 5 MB.
+                      </p>
+                      <p
+                        v-if="riwayatForm[field.key]"
+                        class="mt-1 truncate text-xs font-semibold text-green-700"
+                      >
+                        {{ riwayatForm[field.key].name }}
+                      </p>
+                    </div>
+                    <input
+                      type="file"
+                      accept=".pdf,.jpg,.jpeg,.png"
+                      class="hidden"
+                      @change="
+                        (event) => {
+                          const file = event.target.files?.[0] ?? null;
+                          if (file && file.size > 5 * 1024 * 1024) {
+                            showToast('Ukuran file maksimal 5 MB.', 'error');
+                            event.target.value = '';
+                            return;
+                          }
+                          riwayatForm[field.key] = file;
+                        }
+                      "
+                    />
+                  </label>
 
-                  <div class="min-w-0 flex-1">
-                    <p class="text-sm font-semibold text-green-800">Pilih file dokumen</p>
-
-                    <p class="text-xs text-slate-500">
-                      PDF, JPG, JPEG atau PNG. Maksimal 5 MB.
-                    </p>
-
-                    <p
-                      v-if="riwayatForm[field.key]"
-                      class="mt-1 truncate text-xs font-semibold text-green-700"
+                  <!-- FILE LAMA -->
+                  <div
+                    v-if="modeRiwayat === 'edit' && itemEdit?.[field.key]"
+                    class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3"
+                  >
+                    <div class="flex min-w-0 items-center gap-2">
+                      <FileText :size="18" class="shrink-0 text-green-700" />
+                      <div class="min-w-0">
+                        <p class="text-xs font-semibold text-slate-700">
+                          Dokumen saat ini
+                        </p>
+                        <p class="truncate text-xs text-slate-500">
+                          {{ itemEdit[field.key] }}
+                        </p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      @click="bukaDokumen(itemEdit[field.key], activeTab)"
+                      class="inline-flex shrink-0 items-center gap-2 rounded-lg bg-green-700 px-3 py-2 text-xs font-semibold text-white hover:bg-green-800"
                     >
-                      {{ riwayatForm[field.key].name }}
-                    </p>
-
-                    <p
-                      v-else-if="modeRiwayat === 'edit' && itemEdit?.[field.key]"
-                      class="mt-1 text-xs text-slate-500"
-                    >
-                      Dokumen lama tersedia. Kosongkan jika tidak ingin mengganti.
-                    </p>
+                      <Eye :size="14" />
+                      Lihat Berkas
+                    </button>
                   </div>
-
-                  <input
-                    type="file"
-                    accept=".pdf,.jpg,.jpeg,.png"
-                    class="hidden"
-                    @change="
-                      (event) =>
-                        (riwayatForm[field.key] = event.target.files?.[0] ?? null)
-                    "
-                  />
-                </label>
+                </div>
               </div>
 
               <input
@@ -1517,7 +1441,6 @@ function bukaDokumen(path) {
             >
               Batal
             </button>
-
             <button
               type="submit"
               :disabled="riwayatForm.processing"
@@ -1536,7 +1459,7 @@ function bukaDokumen(path) {
       enter-active-class="transition duration-200 ease-out"
       enter-from-class="opacity-0"
       enter-to-class="opacity-100"
-      leave-active-class="transition duration-150 ease-in"
+      leave-active-class="transition duration-150"
       leave-from-class="opacity-100"
       leave-to-class="opacity-0"
     >
@@ -1555,25 +1478,21 @@ function bukaDokumen(path) {
             v-if="modalHapus"
             class="w-full max-w-md overflow-hidden rounded-2xl bg-white shadow-2xl"
           >
-            <!-- HEADER MODAL -->
             <div class="flex items-start gap-4 p-6">
               <div
                 class="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-red-50 text-red-600"
               >
                 <Trash2 :size="24" />
               </div>
-
               <div class="min-w-0 flex-1">
                 <h3 class="text-lg font-bold text-slate-800">
                   Hapus Riwayat {{ judulTab(activeTab) }}?
                 </h3>
-
                 <p class="mt-1 text-sm leading-relaxed text-slate-500">
                   Anda akan menghapus data riwayat ini secara permanen. Tindakan ini tidak
                   dapat dibatalkan.
                 </p>
               </div>
-
               <button
                 type="button"
                 @click="tutupKonfirmasiHapus"
@@ -1584,7 +1503,6 @@ function bukaDokumen(path) {
               </button>
             </div>
 
-            <!-- INFORMASI DATA YANG DIHAPUS -->
             <div
               v-if="itemHapus"
               class="mx-6 rounded-xl border border-red-100 bg-red-50/60 p-4"
@@ -1600,7 +1518,6 @@ function bukaDokumen(path) {
                 <p class="text-sm font-semibold text-slate-800">
                   Sertifikasi Dosen Tahun {{ itemHapus.tahun ?? "-" }}
                 </p>
-
                 <p class="mt-1 break-words text-xs text-slate-600">
                   Nomor SK: {{ itemHapus.sk_serdos ?? "-" }}
                 </p>
@@ -1610,20 +1527,16 @@ function bukaDokumen(path) {
                 <p class="text-sm font-semibold text-slate-800">
                   {{ itemHapus.nama_sekolah ?? "-" }}
                 </p>
-
-                <p class="mt-1 text-xs text-slate-600">
-                  {{ itemHapus.jurusan ?? "-" }}
-                </p>
+                <p class="mt-1 text-xs text-slate-600">{{ itemHapus.jurusan ?? "-" }}</p>
               </template>
 
               <template v-else-if="activeTab === 'dokumen'">
                 <p class="text-sm font-semibold text-slate-800">
-                  {{
-                    itemHapus.nama_dokumen ??
-                    namaReferensi("dokumen", itemHapus.dokumen_id)
-                  }}
+                  {{ namaReferensi("dokumen", itemHapus.dokumen_id) }}
                 </p>
-
+                <p class="mt-1 break-all text-xs text-slate-600">
+                  {{ itemHapus.nama_dokumen ?? "Tidak ada file" }}
+                </p>
                 <p class="mt-1 text-xs text-slate-600">
                   {{ itemHapus.keterangan ?? "-" }}
                 </p>
@@ -1638,7 +1551,6 @@ function bukaDokumen(path) {
                     judulTab(activeTab)
                   }}
                 </p>
-
                 <p class="mt-1 text-xs text-slate-600">
                   {{
                     itemHapus.tgl_sk
@@ -1651,7 +1563,6 @@ function bukaDokumen(path) {
               </template>
             </div>
 
-            <!-- FOOTER MODAL -->
             <div
               class="mt-6 flex flex-col-reverse gap-2 border-t border-slate-100 bg-slate-50 px-6 py-4 sm:flex-row sm:justify-end"
             >
@@ -1663,7 +1574,6 @@ function bukaDokumen(path) {
               >
                 Batal
               </button>
-
               <button
                 type="button"
                 @click="prosesHapusRiwayat"
@@ -1671,12 +1581,10 @@ function bukaDokumen(path) {
                 class="inline-flex items-center justify-center gap-2 rounded-xl bg-red-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-60"
               >
                 <Trash2 v-if="!hapusProcessing" :size="16" />
-
                 <span
                   v-else
                   class="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white"
                 ></span>
-
                 {{ hapusProcessing ? "Menghapus..." : "Ya, Hapus Data" }}
               </button>
             </div>
@@ -1692,7 +1600,7 @@ function bukaDokumen(path) {
       enter-to-class="translate-y-0 opacity-100"
       leave-active-class="transition duration-200"
       leave-from-class="opacity-100"
-      leave-to-class="opacity-0"
+      leave-to-class="translate-y-3 opacity-0"
     >
       <div
         v-if="toast.show"
@@ -1700,7 +1608,6 @@ function bukaDokumen(path) {
         :class="toast.type === 'success' ? 'bg-green-700' : 'bg-red-600'"
       >
         <span>{{ toast.message }}</span>
-
         <button type="button" @click="toast.show = false">
           <X :size="17" />
         </button>

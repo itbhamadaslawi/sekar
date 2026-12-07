@@ -329,10 +329,6 @@ const labelPangkatTerakhir = computed(() => {
 |--------------------------------------------------------------------------
 | PENEMPATAN TERAKHIR
 |--------------------------------------------------------------------------
-| Controller mengurutkan data berdasarkan id_ryt_penempatan DESC.
-| Nama penempatan berasal dari ref_penempatan.penempatan.
-| Keterangan berasal dari ref_penempatan.keterangan.
-|--------------------------------------------------------------------------
 */
 
 const penempatanTerakhir = computed(() => {
@@ -340,18 +336,16 @@ const penempatanTerakhir = computed(() => {
 });
 
 const labelPenempatanTerakhir = computed(() => {
-  return penempatanTerakhir.value?.nama_penempatan || "-";
+  const item = penempatanTerakhir.value;
+
+  return item?.penempatan || item?.nama_penempatan || item?.penempatan_nama || "-";
 });
 
 const keteranganPenempatanTerakhir = computed(() => {
-  return penempatanTerakhir.value?.keterangan_penempatan || "";
-});
+  const item = penempatanTerakhir.value;
 
-/*
-|--------------------------------------------------------------------------
-| INFORMASI PENEMPATAN
-|--------------------------------------------------------------------------
-*/
+  return item?.keterangan || item?.keterangan_penempatan || "";
+});
 
 const infoPenempatanTerakhir = computed(() => {
   const nama = labelPenempatanTerakhir.value;
@@ -368,8 +362,8 @@ const infoPenempatanTerakhir = computed(() => {
 |--------------------------------------------------------------------------
 */
 
-function entries(item) {
-  return Object.entries(item || {}).filter(([key, value]) => {
+function entries(item, sectionKey = null) {
+  let result = Object.entries(item || {}).filter(([key, value]) => {
     const field = key.toLowerCase();
 
     if (
@@ -384,6 +378,37 @@ function entries(item) {
 
     return value !== null && value !== "";
   });
+
+  /*
+   * KHUSUS RIWAYAT PENEMPATAN
+   * Gabungkan keterangan ke dalam field penempatan.
+   */
+
+  if (sectionKey === "penempatan") {
+    const penempatanKey = ["penempatan", "nama_penempatan", "penempatan_nama"].find(
+      (key) => {
+        return item?.[key] !== null && item?.[key] !== undefined && item?.[key] !== "";
+      }
+    );
+
+    const keteranganKey = ["keterangan", "keterangan_penempatan"].find((key) => {
+      return item?.[key] !== null && item?.[key] !== undefined && item?.[key] !== "";
+    });
+
+    if (penempatanKey && keteranganKey) {
+      result = result
+        .filter(([key]) => key !== keteranganKey)
+        .map(([key, value]) => {
+          if (key === penempatanKey) {
+            return [key, `${value} (${item[keteranganKey]})`];
+          }
+
+          return [key, value];
+        });
+    }
+  }
+
+  return result;
 }
 
 /*
@@ -418,8 +443,10 @@ const labelMap = {
   nama_struktural: "Jabatan Struktural",
   struktural: "Jabatan Struktural",
 
-  // PENEMPATAN DARI REF_PENEMPATAN
+  // PENEMPATAN
+  penempatan: "Penempatan",
   nama_penempatan: "Penempatan",
+  penempatan_nama: "Penempatan",
   keterangan_penempatan: "Keterangan",
   bagian: "Bagian",
 
@@ -858,15 +885,7 @@ function warnaHeader(color) {
                     <p class="text-xs font-medium text-slate-400">Penempatan Terakhir</p>
 
                     <p class="mt-1 break-words text-base font-bold text-slate-800">
-                      {{ labelPenempatanTerakhir }}
-                    </p>
-
-                    <p class="mt-0.5 break-words text-xs text-slate-500">
-                      {{
-                        keteranganPenempatanTerakhir
-                          ? `(${keteranganPenempatanTerakhir})`
-                          : "Belum ada keterangan"
-                      }}
+                      {{ infoPenempatanTerakhir }}
                     </p>
                   </div>
                 </div>
@@ -1151,7 +1170,7 @@ function warnaHeader(color) {
                     class="grid grid-cols-1 gap-x-8 gap-y-5 sm:grid-cols-2 lg:grid-cols-3"
                   >
                     <div
-                      v-for="[key, value] in entries(record)"
+                      v-for="[key, value] in entries(record, section.key)"
                       :key="key"
                       :class="[
                         key === 'nama_sekolah' ||

@@ -255,7 +255,21 @@ class PegawaiController extends Controller
 
         $validated['pegawai_id'] = $pegawai->id_pegawai;
 
-        if ($config['upload']) {
+        // Upload khusus tab Dokumen
+        // Lokasi: storage/app/public/dokumen/
+        // Database: hanya menyimpan nama file
+        if ($jenis === 'dokumen') {
+            if ($request->hasFile('nama_dokumen')) {
+                $validated['nama_dokumen'] = $this->simpanFileDokumen(
+                    $request->file('nama_dokumen')
+                );
+            } else {
+                $validated['nama_dokumen'] = null;
+            }
+        }
+
+        // Upload riwayat selain tab Dokumen
+        elseif ($config['upload']) {
             $validated['dokumen'] = $request->hasFile('dokumen')
                 ? $request->file('dokumen')->store(
                     'pegawai/' . $jenis,
@@ -291,19 +305,38 @@ class PegawaiController extends Controller
 
         $validated = $request->validate($config['rules']);
 
-        $dokumenLama = null;
-        $dokumenBaru = null;
+        $fileLama = null;
+        $fileBaru = null;
 
-        if ($config['upload']) {
-            $dokumenLama = $riwayat->dokumen ?? null;
+        // Update khusus tab Dokumen
+        if ($jenis === 'dokumen') {
+            $fileLama = $riwayat->nama_dokumen ?? null;
+
+            if ($request->hasFile('nama_dokumen')) {
+                // Simpan file baru ke storage/app/public/dokumen/
+                $fileBaru = $this->simpanFileDokumen(
+                    $request->file('nama_dokumen')
+                );
+
+                // Database hanya menyimpan nama file
+                $validated['nama_dokumen'] = $fileBaru;
+            } else {
+                // Jika tidak upload file baru, pertahankan file lama
+                unset($validated['nama_dokumen']);
+            }
+        }
+
+        // Update riwayat selain tab Dokumen
+        elseif ($config['upload']) {
+            $fileLama = $riwayat->dokumen ?? null;
 
             if ($request->hasFile('dokumen')) {
-                $dokumenBaru = $request->file('dokumen')->store(
+                $fileBaru = $request->file('dokumen')->store(
                     'pegawai/' . $jenis,
                     'public'
                 );
 
-                $validated['dokumen'] = $dokumenBaru;
+                $validated['dokumen'] = $fileBaru;
             } else {
                 unset($validated['dokumen']);
             }
@@ -315,19 +348,25 @@ class PegawaiController extends Controller
                 ->where('pegawai_id', $pegawai->id_pegawai)
                 ->update($validated);
         } catch (\Throwable $e) {
-            if ($dokumenBaru) {
-                Storage::disk('public')->delete($dokumenBaru);
+            // Hapus file baru jika proses update database gagal
+            if ($fileBaru) {
+                if ($jenis === 'dokumen') {
+                    $this->hapusFileDokumen($fileBaru);
+                } else {
+                    Storage::disk('public')->delete($fileBaru);
+                }
             }
 
             throw $e;
         }
 
-        if (
-            $dokumenBaru &&
-            $dokumenLama &&
-            Storage::disk('public')->exists($dokumenLama)
-        ) {
-            Storage::disk('public')->delete($dokumenLama);
+        // Hapus file lama setelah update database berhasil
+        if ($fileBaru && $fileLama && $fileLama !== $fileBaru) {
+            if ($jenis === 'dokumen') {
+                $this->hapusFileDokumen($fileLama);
+            } elseif (Storage::disk('public')->exists($fileLama)) {
+                Storage::disk('public')->delete($fileLama);
+            }
         }
 
         return back()->with(
@@ -357,7 +396,16 @@ class PegawaiController extends Controller
             ->where('pegawai_id', $pegawai->id_pegawai)
             ->delete();
 
+        // Hapus file khusus tab Dokumen
         if (
+            $jenis === 'dokumen' &&
+            !empty($riwayat->nama_dokumen)
+        ) {
+            $this->hapusFileDokumen($riwayat->nama_dokumen);
+        }
+
+        // Hapus file riwayat lainnya
+        elseif (
             $config['upload'] &&
             !empty($riwayat->dokumen) &&
             Storage::disk('public')->exists($riwayat->dokumen)
@@ -369,6 +417,50 @@ class PegawaiController extends Controller
             'success',
             'Riwayat berhasil dihapus.'
         );
+    }
+
+    /*
+    |--------------------------------------------------------------------------
+    | SIMPAN FILE DOKUMEN
+    |--------------------------------------------------------------------------
+    */
+
+    private function simpanFileDokumen($file): string
+    {
+        // Membuat nama file unik
+        $namaFile = $file->hashName();
+
+        // Simpan ke storage/app/public/dokumen/
+        $file->storeAs(
+            'dokumen',
+            $namaFile,
+            'public'
+        );
+
+        // Kembalikan nama file saja untuk database
+        return $namaFile;
+    }
+
+    /*
+    |--------------------------------------------------------------------------
+    | HAPUS FILE DOKUMEN
+    |--------------------------------------------------------------------------
+    */
+
+    private function hapusFileDokumen(?string $namaFile): void
+    {
+        if (empty($namaFile)) {
+            return;
+        }
+
+        // Pastikan hanya nama file, bukan path lain
+        $namaFile = basename($namaFile);
+
+        $path = 'dokumen/' . $namaFile;
+
+        if (Storage::disk('public')->exists($path)) {
+            Storage::disk('public')->delete($path);
+        }
     }
 
     /*
@@ -509,13 +601,21 @@ class PegawaiController extends Controller
                 ],
             ],
 
+            // Dokumen pegawai
+            // File disimpan di storage/app/public/dokumen/
+            // Database hanya menyimpan nama file
             'dokumen' => [
                 'table' => 'ryt_dokumen',
                 'primary' => 'id_ryt_dokumen',
-                'upload' => false,
+                'upload' => true,
                 'rules' => [
                     'dokumen_id' => ['required', 'integer'],
-                    'nama_dokumen' => ['nullable', 'string', 'max:255'],
+                    'nama_dokumen' => [
+                        'nullable',
+                        'file',
+                        'mimes:pdf,jpg,jpeg,png,doc,docx,xls,xlsx',
+                        'max:5120',
+                    ],
                     'keterangan' => ['nullable', 'string', 'max:255'],
                 ],
             ],
@@ -554,6 +654,7 @@ class PegawaiController extends Controller
 
         $fileDokumen = [];
 
+        // File riwayat selain tab Dokumen
         $tabelDokumen = [
             'ryt_pendidikan',
             'ryt_kepangkatan',
@@ -575,6 +676,15 @@ class PegawaiController extends Controller
             }
         }
 
+        // File tab Dokumen
+        $fileRiwayatDokumen = DB::table('ryt_dokumen')
+            ->where('pegawai_id', $pegawaiId)
+            ->whereNotNull('nama_dokumen')
+            ->pluck('nama_dokumen')
+            ->filter()
+            ->all();
+
+        // Hapus data database dalam transaksi
         DB::transaction(function () use ($pegawai, $pegawaiId) {
             $tables = [
                 'ryt_pendidikan',
@@ -595,6 +705,7 @@ class PegawaiController extends Controller
             $pegawai->delete();
         });
 
+        // Hapus foto dan file riwayat dari storage public
         $filesToDelete = array_merge(
             $fileDokumen,
             [$fotoPegawai]
@@ -604,6 +715,11 @@ class PegawaiController extends Controller
             if (Storage::disk('public')->exists($file)) {
                 Storage::disk('public')->delete($file);
             }
+        }
+
+        // Hapus file tab Dokumen dari storage/app/public/dokumen/
+        foreach (array_unique($fileRiwayatDokumen) as $file) {
+            $this->hapusFileDokumen($file);
         }
 
         return redirect()
