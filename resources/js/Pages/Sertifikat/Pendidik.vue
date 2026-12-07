@@ -1,3 +1,4 @@
+```vue
 <script setup>
 import { ref, computed, watch, onBeforeUnmount } from "vue";
 import { Head, router } from "@inertiajs/vue3";
@@ -35,6 +36,8 @@ const props = defineProps({
   },
 });
 
+const URL_INDEX = "/pegawai/sertifikat/pendidik";
+
 const search = ref(props.filters.search ?? "");
 const perPage = ref(String(props.filters.per_page ?? 10));
 const selectedSertifikat = ref(null);
@@ -47,7 +50,7 @@ const totalData = computed(() => props.sertifikat?.total ?? rows.value.length);
 const jumlahPegawai = computed(() => {
   return new Set(rows.value.map((item) => item.pegawai?.id_pegawai).filter(Boolean)).size;
 });
-const URL_INDEX = "/pegawai/sertifikat/pendidik";
+
 const applyFilter = () => {
   router.get(
     URL_INDEX,
@@ -75,11 +78,13 @@ onBeforeUnmount(() => {
 });
 
 const resetFilter = () => {
+  clearTimeout(searchTimer);
+
   search.value = "";
   perPage.value = "10";
 
   router.get(
-    route("pegawai.sertifikat.pendidik"),
+    URL_INDEX,
     {},
     {
       preserveState: true,
@@ -121,6 +126,29 @@ const getTanggal = (item) => {
   });
 };
 
+// URL lampiran berdasarkan nama file di database
+const getLampiranUrl = (item) => {
+  const namaFile = item?.nama_dokumen;
+
+  if (!namaFile || namaFile === "-") return null;
+
+  const filename = String(namaFile).trim();
+
+  if (!filename) return null;
+
+  if (/^https?:\/\//i.test(filename)) return filename;
+
+  return `/storage/dokumen/${encodeURIComponent(filename)}`;
+};
+
+const openLampiran = (item) => {
+  const url = getLampiranUrl(item);
+
+  if (!url) return;
+
+  window.open(url, "_blank", "noopener,noreferrer");
+};
+
 const getExportRows = () => {
   return rows.value.map((item, index) => ({
     No: index + 1,
@@ -135,17 +163,20 @@ const getExportRows = () => {
 
 const exportExcel = () => {
   const data = getExportRows();
+
   if (!data.length) return;
 
   const worksheet = XLSX.utils.json_to_sheet(data);
   const workbook = XLSX.utils.book_new();
 
   XLSX.utils.book_append_sheet(workbook, worksheet, "Sertifikat Pendidik");
+
   XLSX.writeFile(workbook, "Laporan-Sertifikat-Pendidik.xlsx");
 };
 
 const exportPDF = () => {
   const data = getExportRows();
+
   if (!data.length) return;
 
   const doc = new jsPDF({
@@ -204,14 +235,6 @@ const openDetail = (item) => {
 
 const closeDetail = () => {
   selectedSertifikat.value = null;
-};
-
-const openLampiran = (item) => {
-  const path = item.lampiran_url ?? item.lampiran;
-
-  if (!path) return;
-
-  window.open(path, "_blank", "noopener,noreferrer");
 };
 </script>
 
@@ -428,11 +451,17 @@ const openLampiran = (item) => {
         >
           <p class="text-xs text-gray-500">
             Menampilkan
-            <span class="font-semibold text-gray-700">{{ sertifikat.from ?? 0 }}</span>
+            <span class="font-semibold text-gray-700">
+              {{ sertifikat.from ?? 0 }}
+            </span>
             sampai
-            <span class="font-semibold text-gray-700">{{ sertifikat.to ?? 0 }}</span>
+            <span class="font-semibold text-gray-700">
+              {{ sertifikat.to ?? 0 }}
+            </span>
             dari
-            <span class="font-semibold text-gray-700">{{ totalData }}</span>
+            <span class="font-semibold text-gray-700">
+              {{ totalData }}
+            </span>
             data
           </p>
 
@@ -469,7 +498,7 @@ const openLampiran = (item) => {
     <!-- Modal Detail -->
     <div
       v-if="selectedSertifikat"
-      class="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 p-4"
+      class="fixed inset-0 z-[100] flex items-center justify-center bg-black/30 p-4 backdrop-blur-sm"
       @click.self="closeDetail"
     >
       <div class="w-full max-w-xl overflow-hidden rounded-2xl bg-white shadow-2xl">
@@ -537,7 +566,7 @@ const openLampiran = (item) => {
 
           <div class="border-t border-gray-100 pt-4">
             <button
-              v-if="selectedSertifikat.lampiran_url || selectedSertifikat.lampiran"
+              v-if="getLampiranUrl(selectedSertifikat)"
               @click="openLampiran(selectedSertifikat)"
               class="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-green-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-green-800"
             >
@@ -557,3 +586,4 @@ const openLampiran = (item) => {
     </div>
   </DashboardLayout>
 </template>
+```

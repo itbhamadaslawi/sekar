@@ -15,6 +15,7 @@ import {
   Users,
   ShieldCheck,
   Download,
+  BadgeCheck,
 } from "lucide-vue-next";
 
 const props = defineProps({
@@ -29,6 +30,7 @@ const props = defineProps({
       struktural: [],
       penempatan: [],
       dokumen: [],
+      serdos: [],
     }),
   },
   loading: { type: Boolean, default: false },
@@ -40,16 +42,6 @@ const emit = defineEmits(["close", "edit"]);
 |--------------------------------------------------------------------------
 | KONFIGURASI FOLDER PUBLIC/STORAGE
 |--------------------------------------------------------------------------
-| File fisik berada di:
-| public/storage/foto/
-| public/storage/pendidikan/
-| public/storage/kepangkatan/
-| public/storage/fungsional/
-| public/storage/struktural/
-| public/storage/sk_penempatan/
-| public/storage/dokumen/
-|
-| Database cukup menyimpan nama file saja.
 */
 
 const folderStorage = {
@@ -64,40 +56,7 @@ const folderStorage = {
 
 /*
 |--------------------------------------------------------------------------
-| URL FOTO PEGAWAI
-|--------------------------------------------------------------------------
-*/
-
-const fotoUrl = computed(() => {
-  const foto = props.pegawai?.foto;
-
-  if (!foto) return null;
-
-  return linkStorage(foto, "foto");
-});
-
-/*
-|--------------------------------------------------------------------------
-| MEMBUAT URL FILE DARI PUBLIC/STORAGE
-|--------------------------------------------------------------------------
-| Mendukung:
-| 1. Nama file saja:
-|    SK_PEGAWAI.pdf
-|
-| 2. Path folder:
-|    pendidikan/SK_PEGAWAI.pdf
-|
-| 3. Path dengan storage:
-|    storage/pendidikan/SK_PEGAWAI.pdf
-|
-| 4. Path dengan public:
-|    public/storage/pendidikan/SK_PEGAWAI.pdf
-|
-| 5. Path lama:
-|    pegawai/pendidikan/SK_PEGAWAI.pdf
-|
-| 6. URL lengkap:
-|    https://domain.com/file.pdf
+| URL FILE
 |--------------------------------------------------------------------------
 */
 
@@ -106,46 +65,49 @@ function linkStorage(value, jenis = null) {
 
   const path = String(value).trim();
 
-  if (!path) return null;
+  if (!path || path === "-") return null;
 
-  // Jika berupa URL lengkap, gunakan langsung.
   if (/^https?:\/\//i.test(path)) {
     return path;
   }
 
-  // Normalisasi path.
   let cleanPath = path
     .replace(/\\/g, "/")
     .replace(/^\/+/, "")
     .replace(/^public\//i, "")
-    .replace(/^storage\//i, "");
+    .replace(/^storage\//i, "")
+    .replace(/^pegawai\//i, "");
 
-  // Mendukung path lama pegawai/foto/file.jpg.
-  if (/^pegawai\//i.test(cleanPath)) {
-    cleanPath = cleanPath.replace(/^pegawai\//i, "");
-  }
+  const folder = folderStorage[jenis];
 
-  // Cek apakah path sudah mengandung nama folder.
-  const folderSudahAda = Object.values(folderStorage).some((folder) => {
+  const folderSudahAda = Object.values(folderStorage).some((namaFolder) => {
     return (
-      cleanPath.toLowerCase() === folder.toLowerCase() ||
-      cleanPath.toLowerCase().startsWith(`${folder.toLowerCase()}/`)
+      cleanPath.toLowerCase() === namaFolder.toLowerCase() ||
+      cleanPath.toLowerCase().startsWith(`${namaFolder.toLowerCase()}/`)
     );
   });
 
-  if (folderSudahAda) {
-    return `/storage/${cleanPath}`;
+  if (!folderSudahAda && folder) {
+    cleanPath = `${folder}/${cleanPath}`;
   }
 
-  // Jika hanya nama file, tambahkan folder berdasarkan jenis.
-  const folder = folderStorage[jenis];
+  const encodedPath = cleanPath
+    .split("/")
+    .map((bagian) => encodeURIComponent(bagian))
+    .join("/");
 
-  if (!folder) {
-    return `/storage/${cleanPath}`;
-  }
-
-  return `/storage/${folder}/${cleanPath}`;
+  return `/storage/${encodedPath}`;
 }
+
+/*
+|--------------------------------------------------------------------------
+| FOTO PEGAWAI
+|--------------------------------------------------------------------------
+*/
+
+const fotoUrl = computed(() => {
+  return linkStorage(props.pegawai?.foto, "foto");
+});
 
 /*
 |--------------------------------------------------------------------------
@@ -250,6 +212,158 @@ function namaLengkap(item) {
 
 /*
 |--------------------------------------------------------------------------
+| DATA RIWAYAT
+|--------------------------------------------------------------------------
+*/
+
+function dataRiwayat(jenis) {
+  return props.riwayat?.[jenis] ?? [];
+}
+
+/*
+|--------------------------------------------------------------------------
+| MENENTUKAN DATA TERAKHIR
+|--------------------------------------------------------------------------
+*/
+
+function nilaiUrutan(item, keys) {
+  for (const key of keys) {
+    const value = item?.[key];
+
+    if (value === null || value === undefined || value === "") {
+      continue;
+    }
+
+    const tanggal = parseTanggal(value);
+
+    if (tanggal) {
+      return tanggal.getTime();
+    }
+
+    const angka = Number(value);
+
+    if (!Number.isNaN(angka) && angka > 0) {
+      return angka;
+    }
+  }
+
+  return 0;
+}
+
+function dataTerakhir(data, keys) {
+  if (!Array.isArray(data) || data.length === 0) {
+    return null;
+  }
+
+  return [...data].sort((a, b) => {
+    return nilaiUrutan(b, keys) - nilaiUrutan(a, keys);
+  })[0];
+}
+
+/*
+|--------------------------------------------------------------------------
+| PENDIDIKAN TERAKHIR
+|--------------------------------------------------------------------------
+*/
+
+const pendidikanTerakhir = computed(() => {
+  return dataTerakhir(dataRiwayat("pendidikan"), [
+    "tahun_lulus",
+    "tahun_masuk",
+    "tgl_ijazah",
+    "created_at",
+  ]);
+});
+
+const labelPendidikanTerakhir = computed(() => {
+  const item = pendidikanTerakhir.value;
+
+  if (!item) return "-";
+
+  return (
+    item.nama_pendidikan ||
+    item.jenjang_pendidikan ||
+    item.pendidikan ||
+    item.jenjang ||
+    item.nama ||
+    item.nama_sekolah ||
+    "-"
+  );
+});
+
+const infoPendidikanTerakhir = computed(() => {
+  const item = pendidikanTerakhir.value;
+
+  if (!item) return "Belum ada data pendidikan";
+
+  return (
+    [
+      item.nama_sekolah,
+      item.jurusan,
+      item.tahun_lulus ? `Lulus tahun ${item.tahun_lulus}` : null,
+    ]
+      .filter(Boolean)
+      .join(" • ") || "Belum ada data pendidikan"
+  );
+});
+
+/*
+|--------------------------------------------------------------------------
+| PANGKAT TERAKHIR
+|--------------------------------------------------------------------------
+*/
+
+const pangkatTerakhir = computed(() => {
+  return dataTerakhir(dataRiwayat("kepangkatan"), ["tmt_sk", "tgl_sk", "created_at"]);
+});
+
+const labelPangkatTerakhir = computed(() => {
+  const item = pangkatTerakhir.value;
+
+  if (!item) return "-";
+
+  return item.nama_pangkat || item.pangkat || item.golongan || item.nama || "-";
+});
+
+/*
+|--------------------------------------------------------------------------
+| PENEMPATAN TERAKHIR
+|--------------------------------------------------------------------------
+| Controller mengurutkan data berdasarkan id_ryt_penempatan DESC.
+| Nama penempatan berasal dari ref_penempatan.penempatan.
+| Keterangan berasal dari ref_penempatan.keterangan.
+|--------------------------------------------------------------------------
+*/
+
+const penempatanTerakhir = computed(() => {
+  return dataRiwayat("penempatan")?.[0] || null;
+});
+
+const labelPenempatanTerakhir = computed(() => {
+  return penempatanTerakhir.value?.nama_penempatan || "-";
+});
+
+const keteranganPenempatanTerakhir = computed(() => {
+  return penempatanTerakhir.value?.keterangan_penempatan || "";
+});
+
+/*
+|--------------------------------------------------------------------------
+| INFORMASI PENEMPATAN
+|--------------------------------------------------------------------------
+*/
+
+const infoPenempatanTerakhir = computed(() => {
+  const nama = labelPenempatanTerakhir.value;
+  const keterangan = keteranganPenempatanTerakhir.value;
+
+  if (nama === "-" && !keterangan) return "-";
+
+  return keterangan ? `${nama} (${keterangan})` : nama;
+});
+
+/*
+|--------------------------------------------------------------------------
 | FILTER FIELD RIWAYAT
 |--------------------------------------------------------------------------
 */
@@ -281,6 +395,7 @@ function entries(item) {
 const labelMap = {
   nama_pendidikan: "Pendidikan",
   jenjang_pendidikan: "Jenjang",
+  pendidikan: "Pendidikan",
   nama_sekolah: "Nama Sekolah / Perguruan Tinggi",
   jurusan: "Jurusan",
   nim: "NIM",
@@ -289,6 +404,7 @@ const labelMap = {
   nomor_ijazah: "Nomor Ijazah",
 
   nama_pangkat: "Pangkat",
+  pangkat: "Pangkat",
   no_sk: "Nomor SK",
   tgl_sk: "Tanggal SK",
   tmt_sk: "TMT SK",
@@ -296,25 +412,51 @@ const labelMap = {
   lama_bulan: "Masa Kerja (Bulan)",
 
   nama_fungsional: "Jabatan Fungsional",
+  fungsional: "Jabatan Fungsional",
   skor: "Angka Kredit / Skor",
 
   nama_struktural: "Jabatan Struktural",
+  struktural: "Jabatan Struktural",
+
+  // PENEMPATAN DARI REF_PENEMPATAN
   nama_penempatan: "Penempatan",
+  keterangan_penempatan: "Keterangan",
   bagian: "Bagian",
 
   jenis_dokumen: "Jenis Dokumen",
-  nama_dokumen: "Nama Dokumen",
-  keterangan: "Keterangan",
-
-  is_active: "Status",
+  nama_dokumen: "Lampiran Dokumen",
+  nama_file: "Lampiran Dokumen",
+  file_dokumen: "Lampiran Dokumen",
+  lampiran: "Lampiran Dokumen",
   dokumen: "Lampiran Dokumen",
+
+  keterangan: "Keterangan",
+  is_active: "Status",
+
+  // SERDOS
+  tahun: "Tahun Sertifikasi",
+  sk_serdos: "Nomor SK Serdos",
+  tunjangan: "Tunjangan",
+  status: "Status Sertifikasi",
 };
+
+/*
+|--------------------------------------------------------------------------
+| LABEL FIELD OTOMATIS
+|--------------------------------------------------------------------------
+*/
 
 function labelField(key) {
   return (
     labelMap[key] || key.replace(/_/g, " ").replace(/\b\w/g, (char) => char.toUpperCase())
   );
 }
+
+/*
+|--------------------------------------------------------------------------
+| NILAI FIELD
+|--------------------------------------------------------------------------
+*/
 
 function nilaiField(key, value) {
   if (value === null || value === undefined || value === "") {
@@ -334,6 +476,46 @@ function nilaiField(key, value) {
 
 /*
 |--------------------------------------------------------------------------
+| DETEKSI FIELD FILE
+|--------------------------------------------------------------------------
+*/
+
+function isFileField(key, sectionKey) {
+  const field = key.toLowerCase();
+
+  if (sectionKey === "dokumen" && field === "nama_dokumen") {
+    return true;
+  }
+
+  return ["dokumen", "lampiran", "nama_file", "file", "file_dokumen"].includes(field);
+}
+
+/*
+|--------------------------------------------------------------------------
+| URL FILE RIWAYAT
+|--------------------------------------------------------------------------
+*/
+
+function getFileUrl(value, sectionKey) {
+  if (!value || value === "-") return null;
+
+  return linkStorage(value, sectionKey);
+}
+
+/*
+|--------------------------------------------------------------------------
+| NAMA FILE
+|--------------------------------------------------------------------------
+*/
+
+function namaFile(value) {
+  if (!value) return "-";
+
+  return String(value).replace(/\\/g, "/").split("/").pop();
+}
+
+/*
+|--------------------------------------------------------------------------
 | SECTIONS RIWAYAT
 |--------------------------------------------------------------------------
 */
@@ -345,7 +527,7 @@ const sections = computed(() => [
     subtitle: "Pendidikan formal yang pernah ditempuh",
     icon: GraduationCap,
     color: "blue",
-    data: props.riwayat?.pendidikan || [],
+    data: dataRiwayat("pendidikan"),
   },
   {
     key: "kepangkatan",
@@ -353,7 +535,7 @@ const sections = computed(() => [
     subtitle: "Pangkat dan surat keputusan",
     icon: Award,
     color: "amber",
-    data: props.riwayat?.kepangkatan || [],
+    data: dataRiwayat("kepangkatan"),
   },
   {
     key: "fungsional",
@@ -361,7 +543,7 @@ const sections = computed(() => [
     subtitle: "Jabatan fungsional pegawai",
     icon: BriefcaseBusiness,
     color: "violet",
-    data: props.riwayat?.fungsional || [],
+    data: dataRiwayat("fungsional"),
   },
   {
     key: "struktural",
@@ -369,7 +551,7 @@ const sections = computed(() => [
     subtitle: "Jabatan struktural pegawai",
     icon: Building2,
     color: "indigo",
-    data: props.riwayat?.struktural || [],
+    data: dataRiwayat("struktural"),
   },
   {
     key: "penempatan",
@@ -377,7 +559,7 @@ const sections = computed(() => [
     subtitle: "Unit kerja dan bagian penempatan",
     icon: MapPin,
     color: "green",
-    data: props.riwayat?.penempatan || [],
+    data: dataRiwayat("penempatan"),
   },
   {
     key: "dokumen",
@@ -385,9 +567,23 @@ const sections = computed(() => [
     subtitle: "Dokumen administrasi kepegawaian",
     icon: FileText,
     color: "rose",
-    data: props.riwayat?.dokumen || [],
+    data: dataRiwayat("dokumen"),
+  },
+  {
+    key: "serdos",
+    title: "Sertifikasi Dosen",
+    subtitle: "Riwayat sertifikasi dan tunjangan profesi dosen",
+    icon: BadgeCheck,
+    color: "teal",
+    data: dataRiwayat("serdos"),
   },
 ]);
+
+/*
+|--------------------------------------------------------------------------
+| WARNA ICON
+|--------------------------------------------------------------------------
+*/
 
 function warnaIcon(color) {
   const colors = {
@@ -397,10 +593,17 @@ function warnaIcon(color) {
     indigo: "bg-indigo-50 text-indigo-700 border-indigo-100",
     green: "bg-green-50 text-green-700 border-green-100",
     rose: "bg-rose-50 text-rose-700 border-rose-100",
+    teal: "bg-teal-50 text-teal-700 border-teal-100",
   };
 
   return colors[color] || colors.green;
 }
+
+/*
+|--------------------------------------------------------------------------
+| WARNA HEADER
+|--------------------------------------------------------------------------
+*/
 
 function warnaHeader(color) {
   const colors = {
@@ -410,15 +613,10 @@ function warnaHeader(color) {
     indigo: "bg-indigo-50/60",
     green: "bg-green-50/60",
     rose: "bg-rose-50/60",
+    teal: "bg-teal-50/60",
   };
 
   return colors[color] || colors.green;
-}
-
-function namaFile(value) {
-  if (!value) return "-";
-
-  return String(value).split("/").pop();
 }
 </script>
 
@@ -447,6 +645,7 @@ function namaFile(value) {
               <h2 class="text-base font-bold text-slate-800 sm:text-lg">
                 Detail Data Pegawai
               </h2>
+
               <p class="mt-0.5 text-xs text-slate-500">
                 Informasi lengkap dan riwayat kepegawaian
               </p>
@@ -469,9 +668,11 @@ function namaFile(value) {
             <div
               class="h-52 animate-pulse rounded-2xl border border-slate-200 bg-white"
             ></div>
+
             <div
               class="h-64 animate-pulse rounded-2xl border border-slate-200 bg-white"
             ></div>
+
             <div
               class="h-48 animate-pulse rounded-2xl border border-slate-200 bg-white"
             ></div>
@@ -488,6 +689,7 @@ function namaFile(value) {
                 <div
                   class="pointer-events-none absolute -right-10 -top-20 h-56 w-56 rounded-full border-[28px] border-white/5"
                 ></div>
+
                 <div
                   class="pointer-events-none absolute -bottom-24 right-36 h-48 w-48 rounded-full border-[22px] border-white/5"
                 ></div>
@@ -503,6 +705,7 @@ function namaFile(value) {
                       alt="Foto pegawai"
                       class="h-full w-full object-cover"
                     />
+
                     <UserRound v-else class="h-11 w-11 text-green-800" />
                   </div>
 
@@ -555,6 +758,7 @@ function namaFile(value) {
                           Number(pegawai.is_active) === 1 ? 'bg-green-500' : 'bg-red-500'
                         "
                       ></span>
+
                       <span class="text-xs font-bold">
                         {{
                           Number(pegawai.is_active) === 1
@@ -567,10 +771,11 @@ function namaFile(value) {
                 </div>
               </div>
 
-              <!-- RINGKASAN -->
+              <!-- RINGKASAN UTAMA -->
               <div
-                class="grid grid-cols-1 gap-3 bg-slate-50/70 p-4 sm:grid-cols-3 sm:p-5"
+                class="grid grid-cols-1 gap-3 bg-slate-50/70 p-4 sm:grid-cols-2 lg:grid-cols-3 sm:p-5"
               >
+                <!-- USIA -->
                 <div
                   class="flex items-center gap-3 rounded-xl border border-slate-200 bg-white p-4"
                 >
@@ -579,15 +784,21 @@ function namaFile(value) {
                   >
                     <CalendarDays class="h-5 w-5" />
                   </div>
+
                   <div class="min-w-0">
                     <p class="text-xs font-medium text-slate-400">Usia</p>
+
                     <p class="mt-1 truncate text-base font-bold text-slate-800">
                       {{ usia }}
                     </p>
-                    <p class="mt-0.5 text-xs text-slate-500">{{ tanggalLahir }}</p>
+
+                    <p class="mt-0.5 text-xs text-slate-500">
+                      {{ tanggalLahir }}
+                    </p>
                   </div>
                 </div>
 
+                <!-- MASA KERJA -->
                 <div
                   class="flex items-center gap-3 rounded-xl border border-slate-200 bg-white p-4"
                 >
@@ -596,17 +807,21 @@ function namaFile(value) {
                   >
                     <Clock class="h-5 w-5" />
                   </div>
+
                   <div class="min-w-0">
                     <p class="text-xs font-medium text-slate-400">Masa Kerja</p>
+
                     <p class="mt-1 truncate text-base font-bold text-slate-800">
                       {{ masaKerja }}
                     </p>
+
                     <p class="mt-0.5 text-xs text-slate-500">
                       Sejak tahun {{ pegawai.tahun_masuk || "-" }}
                     </p>
                   </div>
                 </div>
 
+                <!-- STATUS KEPEGAWAIAN -->
                 <div
                   class="flex items-center gap-3 rounded-xl border border-slate-200 bg-white p-4"
                 >
@@ -615,13 +830,93 @@ function namaFile(value) {
                   >
                     <UserCheck class="h-5 w-5" />
                   </div>
+
                   <div class="min-w-0">
                     <p class="text-xs font-medium text-slate-400">Status Kepegawaian</p>
+
                     <p class="mt-1 truncate text-base font-bold text-slate-800">
                       {{ pegawai.kepegawaian || "-" }}
                     </p>
+
                     <p class="mt-0.5 truncate text-xs text-slate-500">
                       {{ pegawai.status_pegawai || "-" }}
+                    </p>
+                  </div>
+                </div>
+
+                <!-- PENEMPATAN TERAKHIR -->
+                <div
+                  class="flex items-center gap-3 rounded-xl border border-slate-200 bg-white p-4"
+                >
+                  <div
+                    class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-green-50 text-green-700"
+                  >
+                    <MapPin class="h-5 w-5" />
+                  </div>
+
+                  <div class="min-w-0">
+                    <p class="text-xs font-medium text-slate-400">Penempatan Terakhir</p>
+
+                    <p class="mt-1 break-words text-base font-bold text-slate-800">
+                      {{ labelPenempatanTerakhir }}
+                    </p>
+
+                    <p class="mt-0.5 break-words text-xs text-slate-500">
+                      {{
+                        keteranganPenempatanTerakhir
+                          ? `(${keteranganPenempatanTerakhir})`
+                          : "Belum ada keterangan"
+                      }}
+                    </p>
+                  </div>
+                </div>
+
+                <!-- PANGKAT TERAKHIR -->
+                <div
+                  class="flex items-center gap-3 rounded-xl border border-slate-200 bg-white p-4"
+                >
+                  <div
+                    class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-amber-50 text-amber-700"
+                  >
+                    <Award class="h-5 w-5" />
+                  </div>
+
+                  <div class="min-w-0">
+                    <p class="text-xs font-medium text-slate-400">Pangkat Terakhir</p>
+
+                    <p class="mt-1 truncate text-base font-bold text-slate-800">
+                      {{ labelPangkatTerakhir }}
+                    </p>
+
+                    <p class="mt-0.5 truncate text-xs text-slate-500">
+                      {{
+                        pangkatTerakhir?.tmt_sk
+                          ? "TMT " + formatTanggal(pangkatTerakhir.tmt_sk)
+                          : "Belum ada data pangkat"
+                      }}
+                    </p>
+                  </div>
+                </div>
+
+                <!-- PENDIDIKAN TERAKHIR -->
+                <div
+                  class="flex items-center gap-3 rounded-xl border border-slate-200 bg-white p-4"
+                >
+                  <div
+                    class="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-violet-50 text-violet-700"
+                  >
+                    <GraduationCap class="h-5 w-5" />
+                  </div>
+
+                  <div class="min-w-0">
+                    <p class="text-xs font-medium text-slate-400">Pendidikan Terakhir</p>
+
+                    <p class="mt-1 truncate text-base font-bold text-slate-800">
+                      {{ labelPendidikanTerakhir }}
+                    </p>
+
+                    <p class="mt-0.5 break-words text-xs text-slate-500">
+                      {{ infoPendidikanTerakhir }}
                     </p>
                   </div>
                 </div>
@@ -638,8 +933,10 @@ function namaFile(value) {
                 >
                   <Users class="h-5 w-5" />
                 </div>
+
                 <div>
                   <h3 class="text-sm font-bold text-slate-800">Identitas Pribadi</h3>
+
                   <p class="mt-0.5 text-xs text-slate-400">Informasi data diri pegawai</p>
                 </div>
               </div>
@@ -664,7 +961,10 @@ function namaFile(value) {
                   :key="field[0]"
                 >
                   <div>
-                    <p class="text-xs font-medium text-slate-400">{{ field[0] }}</p>
+                    <p class="text-xs font-medium text-slate-400">
+                      {{ field[0] }}
+                    </p>
+
                     <p class="mt-1.5 break-words text-sm font-semibold text-slate-700">
                       {{ field[1] || "-" }}
                     </p>
@@ -683,8 +983,10 @@ function namaFile(value) {
                 >
                   <BriefcaseBusiness class="h-5 w-5" />
                 </div>
+
                 <div>
                   <h3 class="text-sm font-bold text-slate-800">Informasi Kepegawaian</h3>
+
                   <p class="mt-0.5 text-xs text-slate-400">
                     Status dan administrasi pekerjaan
                   </p>
@@ -711,7 +1013,10 @@ function namaFile(value) {
                   :key="field[0]"
                 >
                   <div>
-                    <p class="text-xs font-medium text-slate-400">{{ field[0] }}</p>
+                    <p class="text-xs font-medium text-slate-400">
+                      {{ field[0] }}
+                    </p>
+
                     <p class="mt-1.5 break-words text-sm font-semibold text-slate-700">
                       {{ field[1] || "-" }}
                     </p>
@@ -730,8 +1035,10 @@ function namaFile(value) {
                 >
                   <MapPin class="h-5 w-5" />
                 </div>
+
                 <div>
                   <h3 class="text-sm font-bold text-slate-800">Alamat</h3>
+
                   <p class="mt-0.5 text-xs text-slate-400">
                     Alamat tempat tinggal pegawai
                   </p>
@@ -741,6 +1048,7 @@ function namaFile(value) {
               <div class="grid gap-5 p-5 sm:grid-cols-2">
                 <div class="sm:col-span-2">
                   <p class="text-xs font-medium text-slate-400">Alamat Lengkap</p>
+
                   <p
                     class="mt-1.5 whitespace-pre-line text-sm font-semibold leading-relaxed text-slate-700"
                   >
@@ -750,6 +1058,7 @@ function namaFile(value) {
 
                 <div>
                   <p class="text-xs font-medium text-slate-400">Kabupaten / Kota</p>
+
                   <p class="mt-1.5 text-sm font-semibold text-slate-700">
                     {{ pegawai.kabupaten || "-" }}
                   </p>
@@ -764,8 +1073,10 @@ function namaFile(value) {
               >
                 <ShieldCheck class="h-5 w-5" />
               </div>
+
               <div>
                 <h3 class="text-base font-bold text-slate-800">Riwayat Kepegawaian</h3>
+
                 <p class="mt-0.5 text-xs text-slate-400">
                   Seluruh riwayat dan dokumen pegawai
                 </p>
@@ -792,6 +1103,7 @@ function namaFile(value) {
                     <h4 class="text-sm font-bold text-slate-800">
                       {{ section.title }}
                     </h4>
+
                     <p class="mt-0.5 text-xs text-slate-500">
                       {{ section.subtitle }}
                     </p>
@@ -817,6 +1129,7 @@ function namaFile(value) {
                     record.id_ryt_struktural ||
                     record.id_ryt_penempatan ||
                     record.id_ryt_dokumen ||
+                    record.id_serdos ||
                     index
                   "
                   class="p-5 transition hover:bg-slate-50/60"
@@ -827,8 +1140,10 @@ function namaFile(value) {
                     >
                       {{ index + 1 }}
                     </span>
+
                     <span class="text-xs font-semibold text-slate-500">
-                      Data Riwayat {{ index + 1 }}
+                      {{ section.key === "serdos" ? "Data Sertifikasi" : "Data Riwayat" }}
+                      {{ index + 1 }}
                     </span>
                   </div>
 
@@ -839,7 +1154,9 @@ function namaFile(value) {
                       v-for="[key, value] in entries(record)"
                       :key="key"
                       :class="[
-                        key === 'nama_sekolah' || key === 'keterangan'
+                        key === 'nama_sekolah' ||
+                        key === 'keterangan' ||
+                        key === 'keterangan_penempatan'
                           ? 'sm:col-span-2'
                           : '',
                       ]"
@@ -848,19 +1165,21 @@ function namaFile(value) {
                         {{ labelField(key) }}
                       </p>
 
-                      <!-- LINK LAMPIRAN -->
-                      <template v-if="key === 'dokumen'">
+                      <!-- LINK FILE / LAMPIRAN -->
+                      <template v-if="isFileField(key, section.key)">
                         <a
-                          v-if="value"
-                          :href="linkStorage(value, section.key)"
+                          v-if="getFileUrl(value, section.key)"
+                          :href="getFileUrl(value, section.key)"
                           target="_blank"
                           rel="noopener noreferrer"
                           class="mt-1.5 inline-flex max-w-full items-center gap-2 break-all text-sm font-semibold text-green-700 hover:text-green-900 hover:underline"
                         >
                           <FileText class="h-4 w-4 shrink-0" />
+
                           <span class="break-all">
                             {{ namaFile(value) }}
                           </span>
+
                           <Download class="h-3.5 w-3.5 shrink-0" />
                         </a>
 
@@ -886,6 +1205,7 @@ function namaFile(value) {
                 >
                   <FileText class="h-5 w-5" />
                 </div>
+
                 <p class="text-sm font-medium text-slate-500">
                   Belum ada data {{ section.title.toLowerCase() }}.
                 </p>
@@ -899,6 +1219,7 @@ function namaFile(value) {
             class="rounded-2xl border border-slate-200 bg-white px-5 py-16 text-center"
           >
             <UserRound class="mx-auto mb-3 h-10 w-10 text-slate-300" />
+
             <p class="text-sm font-semibold text-slate-600">
               Data pegawai tidak ditemukan.
             </p>

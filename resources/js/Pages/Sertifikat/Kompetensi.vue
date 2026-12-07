@@ -1,7 +1,8 @@
 <script setup>
-import { ref, computed, watch } from "vue";
+import { ref, computed, watch, onBeforeUnmount } from "vue";
 import { Head, router } from "@inertiajs/vue3";
 import DashboardLayout from "@/Layouts/DashboardLayout.vue";
+
 import {
   Search,
   RefreshCw,
@@ -13,6 +14,7 @@ import {
   Download,
   X,
 } from "lucide-vue-next";
+
 import * as XLSX from "xlsx";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
@@ -35,10 +37,21 @@ const props = defineProps({
   },
 });
 
+// ==========================================
+// STATE
+// ==========================================
+
 const search = ref(props.filters.search ?? "");
 const perPage = ref(String(props.filters.per_page ?? 10));
 const selectedSertifikat = ref(null);
+
 let searchTimer = null;
+
+const URL_INDEX = "/pegawai/sertifikat/kompetensi";
+
+// ==========================================
+// DATA
+// ==========================================
 
 const rows = computed(() => props.sertifikat?.data ?? []);
 
@@ -47,7 +60,10 @@ const totalData = computed(() => props.sertifikat?.total ?? rows.value.length);
 const jumlahPegawai = computed(() => {
   return new Set(rows.value.map((item) => item.pegawai?.id_pegawai).filter(Boolean)).size;
 });
-const URL_INDEX = "/pegawai/sertifikat/kompetensi";
+
+// ==========================================
+// FILTER
+// ==========================================
 
 const applyFilter = () => {
   router.get(
@@ -71,11 +87,18 @@ watch(search, () => {
 
 watch(perPage, applyFilter);
 
+onBeforeUnmount(() => {
+  clearTimeout(searchTimer);
+});
+
 const resetFilter = () => {
+  clearTimeout(searchTimer);
+
   search.value = "";
   perPage.value = "10";
+
   router.get(
-    route("pegawai.sertifikat.kompetensi"),
+    URL_INDEX,
     {},
     {
       preserveState: true,
@@ -83,6 +106,10 @@ const resetFilter = () => {
     }
   );
 };
+
+// ==========================================
+// FORMAT DATA
+// ==========================================
 
 const getNama = (item) => {
   return item.pegawai?.nama ?? "-";
@@ -113,6 +140,7 @@ const getNamaDokumen = (item) => {
 
 const getTanggal = (item) => {
   const tanggal = item.created_at;
+
   if (!tanggal) return "-";
 
   return new Date(tanggal).toLocaleDateString("id-ID", {
@@ -121,6 +149,64 @@ const getTanggal = (item) => {
     year: "numeric",
   });
 };
+
+// ==========================================
+// FILE LAMPIRAN
+// Database menyimpan nama file pada kolom nama_dokumen
+// Lokasi fisik: public/storage/dokumen/
+// ==========================================
+
+const getLampiranUrl = (item) => {
+  const namaFile = item?.nama_dokumen;
+
+  if (!namaFile || namaFile === "-") {
+    return null;
+  }
+
+  const filename = String(namaFile).trim();
+
+  if (!filename) {
+    return null;
+  }
+
+  // Jika ternyata berupa URL lengkap
+  if (/^https?:\/\//i.test(filename)) {
+    return filename;
+  }
+
+  // Jika database hanya menyimpan nama file
+  // Contoh: Sertifikat Kompetensi.pdf
+  return `/storage/dokumen/${encodeURIComponent(filename)}`;
+};
+
+const openLampiran = (item) => {
+  const url = getLampiranUrl(item);
+
+  if (!url) return;
+
+  window.open(url, "_blank", "noopener,noreferrer");
+};
+
+const downloadLampiran = (item) => {
+  const url = getLampiranUrl(item);
+
+  if (!url) return;
+
+  const link = document.createElement("a");
+
+  link.href = url;
+  link.download = item.nama_dokumen;
+  link.target = "_blank";
+  link.rel = "noopener noreferrer";
+
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+};
+
+// ==========================================
+// EXPORT EXCEL
+// ==========================================
 
 const getExportRows = () => {
   return rows.value.map((item, index) => ({
@@ -136,17 +222,24 @@ const getExportRows = () => {
 
 const exportExcel = () => {
   const data = getExportRows();
+
   if (!data.length) return;
 
   const worksheet = XLSX.utils.json_to_sheet(data);
   const workbook = XLSX.utils.book_new();
 
   XLSX.utils.book_append_sheet(workbook, worksheet, "Sertifikat Kompetensi");
+
   XLSX.writeFile(workbook, "Laporan-Sertifikat-Kompetensi.xlsx");
 };
 
+// ==========================================
+// EXPORT PDF
+// ==========================================
+
 const exportPDF = () => {
   const data = getExportRows();
+
   if (!data.length) return;
 
   const doc = new jsPDF({
@@ -199,20 +292,16 @@ const exportPDF = () => {
   doc.save("Laporan-Sertifikat-Kompetensi.pdf");
 };
 
+// ==========================================
+// MODAL DETAIL
+// ==========================================
+
 const openDetail = (item) => {
   selectedSertifikat.value = item;
 };
 
 const closeDetail = () => {
   selectedSertifikat.value = null;
-};
-
-const openLampiran = (item) => {
-  const path = item.lampiran_url ?? item.lampiran;
-
-  if (!path) return;
-
-  window.open(path, "_blank", "noopener,noreferrer");
 };
 </script>
 
@@ -221,7 +310,7 @@ const openLampiran = (item) => {
 
   <DashboardLayout>
     <div class="space-y-6">
-      <!-- Header -->
+      <!-- HEADER -->
       <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <div class="flex items-center gap-2">
@@ -230,8 +319,10 @@ const openLampiran = (item) => {
             >
               <Award :size="22" />
             </div>
+
             <div>
               <h1 class="text-xl font-bold text-gray-800">Sertifikat Kompetensi</h1>
+
               <p class="text-sm text-gray-500">Data sertifikat kompetensi dosen</p>
             </div>
           </div>
@@ -258,16 +349,18 @@ const openLampiran = (item) => {
         </div>
       </div>
 
-      <!-- Statistik -->
+      <!-- STATISTIK -->
       <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <div class="rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
           <div class="flex items-center justify-between">
             <div>
               <p class="text-sm text-gray-500">Total Sertifikat</p>
+
               <p class="mt-1 text-2xl font-bold text-gray-800">
                 {{ totalData }}
               </p>
             </div>
+
             <div class="rounded-xl bg-green-100 p-3 text-green-700">
               <Award :size="23" />
             </div>
@@ -278,10 +371,12 @@ const openLampiran = (item) => {
           <div class="flex items-center justify-between">
             <div>
               <p class="text-sm text-gray-500">Pegawai Terdata</p>
+
               <p class="mt-1 text-2xl font-bold text-gray-800">
                 {{ jumlahPegawai }}
               </p>
             </div>
+
             <div class="rounded-xl bg-yellow-100 p-3 text-yellow-700">
               <Users :size="23" />
             </div>
@@ -289,13 +384,15 @@ const openLampiran = (item) => {
         </div>
       </div>
 
-      <!-- Tabel -->
+      <!-- TABEL -->
       <div class="overflow-hidden rounded-xl border border-gray-200 bg-white shadow-sm">
+        <!-- FILTER -->
         <div
           class="flex flex-col gap-3 border-b border-gray-100 p-4 sm:flex-row sm:items-center sm:justify-between"
         >
           <div>
             <h2 class="font-semibold text-gray-800">Daftar Sertifikat Kompetensi</h2>
+
             <p class="text-xs text-gray-500">Seluruh data sertifikat kompetensi dosen</p>
           </div>
 
@@ -305,6 +402,7 @@ const openLampiran = (item) => {
                 :size="17"
                 class="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"
               />
+
               <input
                 v-model="search"
                 type="text"
@@ -334,17 +432,25 @@ const openLampiran = (item) => {
           </div>
         </div>
 
+        <!-- TABLE -->
         <div class="overflow-x-auto">
           <table class="w-full min-w-[1000px] text-left text-sm">
             <thead class="bg-green-900 text-white">
               <tr>
                 <th class="w-14 px-4 py-3 text-center font-semibold">No</th>
+
                 <th class="px-4 py-3 font-semibold">Nama Pegawai</th>
+
                 <th class="px-4 py-3 font-semibold">NIP / Identitas</th>
+
                 <th class="px-4 py-3 font-semibold">Jenis Sertifikat</th>
+
                 <th class="px-4 py-3 font-semibold">Nama Dokumen</th>
+
                 <th class="px-4 py-3 font-semibold">Keterangan</th>
+
                 <th class="px-4 py-3 font-semibold">Tanggal Upload</th>
+
                 <th class="w-20 px-4 py-3 text-center font-semibold">Detail</th>
               </tr>
             </thead>
@@ -406,9 +512,11 @@ const openLampiran = (item) => {
                     <div class="mb-3 rounded-full bg-gray-100 p-4 text-gray-400">
                       <Award :size="28" />
                     </div>
+
                     <p class="font-semibold text-gray-700">
                       Data sertifikat tidak ditemukan
                     </p>
+
                     <p class="mt-1 text-xs text-gray-500">
                       Belum ada data atau kata kunci pencarian tidak cocok.
                     </p>
@@ -419,17 +527,28 @@ const openLampiran = (item) => {
           </table>
         </div>
 
-        <!-- Pagination -->
+        <!-- PAGINATION -->
         <div
           class="flex flex-col gap-3 border-t border-gray-100 px-4 py-4 sm:flex-row sm:items-center sm:justify-between"
         >
           <p class="text-xs text-gray-500">
             Menampilkan
-            <span class="font-semibold text-gray-700">{{ sertifikat.from ?? 0 }}</span>
+            <span class="font-semibold text-gray-700">
+              {{ sertifikat.from ?? 0 }}
+            </span>
+
             sampai
-            <span class="font-semibold text-gray-700">{{ sertifikat.to ?? 0 }}</span>
+
+            <span class="font-semibold text-gray-700">
+              {{ sertifikat.to ?? 0 }}
+            </span>
+
             dari
-            <span class="font-semibold text-gray-700">{{ totalData }}</span>
+
+            <span class="font-semibold text-gray-700">
+              {{ totalData }}
+            </span>
+
             data
           </p>
 
@@ -451,6 +570,7 @@ const openLampiran = (item) => {
                     : 'border-gray-200 text-gray-600 hover:bg-green-50'
                 "
               />
+
               <span
                 v-else
                 v-html="link.label"
@@ -462,20 +582,23 @@ const openLampiran = (item) => {
       </div>
     </div>
 
-    <!-- Modal Detail -->
+    <!-- MODAL DETAIL -->
     <div
       v-if="selectedSertifikat"
-      class="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 p-4"
+      class="fixed inset-0 z-[100] flex items-center justify-center bg-black/30 p-4 backdrop-blur-sm"
       @click.self="closeDetail"
     >
       <div class="w-full max-w-xl overflow-hidden rounded-2xl bg-white shadow-2xl">
+        <!-- HEADER MODAL -->
         <div class="flex items-center justify-between bg-green-900 px-5 py-4 text-white">
           <div class="flex items-center gap-3">
             <div class="rounded-lg bg-white/15 p-2">
               <Award :size="21" />
             </div>
+
             <div>
               <h3 class="font-bold">Detail Sertifikat</h3>
+
               <p class="text-xs text-green-100">Informasi sertifikat kompetensi</p>
             </div>
           </div>
@@ -485,9 +608,11 @@ const openLampiran = (item) => {
           </button>
         </div>
 
+        <!-- ISI MODAL -->
         <div class="space-y-4 p-5">
           <div>
             <p class="text-xs text-gray-500">Nama Pegawai</p>
+
             <p class="mt-1 font-semibold text-gray-800">
               {{ getNama(selectedSertifikat) }}
             </p>
@@ -496,12 +621,15 @@ const openLampiran = (item) => {
           <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
               <p class="text-xs text-gray-500">NIP / Identitas</p>
+
               <p class="mt-1 text-sm font-medium text-gray-800">
                 {{ getNip(selectedSertifikat) }}
               </p>
             </div>
+
             <div>
               <p class="text-xs text-gray-500">Jenis Sertifikat</p>
+
               <p class="mt-1 text-sm font-medium text-gray-800">
                 {{ getJenis(selectedSertifikat) }}
               </p>
@@ -510,13 +638,15 @@ const openLampiran = (item) => {
 
           <div>
             <p class="text-xs text-gray-500">Nama Dokumen</p>
-            <p class="mt-1 text-sm font-medium text-gray-800">
+
+            <p class="mt-1 break-all text-sm font-medium text-gray-800">
               {{ getNamaDokumen(selectedSertifikat) }}
             </p>
           </div>
 
           <div>
             <p class="text-xs text-gray-500">Keterangan</p>
+
             <p class="mt-1 text-sm text-gray-700">
               {{ getKeterangan(selectedSertifikat) }}
             </p>
@@ -524,19 +654,21 @@ const openLampiran = (item) => {
 
           <div>
             <p class="text-xs text-gray-500">Tanggal Upload</p>
+
             <p class="mt-1 text-sm text-gray-700">
               {{ getTanggal(selectedSertifikat) }}
             </p>
           </div>
 
+          <!-- LAMPIRAN -->
           <div class="border-t border-gray-100 pt-4">
             <button
-              v-if="selectedSertifikat.lampiran_url || selectedSertifikat.lampiran"
+              v-if="getLampiranUrl(selectedSertifikat)"
               @click="openLampiran(selectedSertifikat)"
               class="inline-flex w-full items-center justify-center gap-2 rounded-lg bg-green-700 px-4 py-2.5 text-sm font-semibold text-white hover:bg-green-800"
             >
               <Download :size="17" />
-              Buka / Unduh Lampiran
+              Buka Lampiran
             </button>
 
             <p

@@ -436,7 +436,7 @@ const closeMobileSidebar = () => {
         />
 
         <div v-if="!sidebarCollapsed" class="min-w-0 overflow-hidden">
-          <h1 class="text-lg font-bold tracking-[0.12em]">SISEKAR</h1>
+          <h1 class="text-lg font-bold tracking-[0.12em]">SEKAR</h1>
           <p class="whitespace-nowrap text-[9px] tracking-wider text-green-100">
             SISTEM KEPEGAWAIAN
           </p>
@@ -1003,7 +1003,7 @@ const closeMobileSidebar = () => {
                   <p class="text-sm font-bold text-slate-800">
                     {{ userName }}
                   </p>
-                  <p class="mt-1 text-xs text-slate-500">{{ userRole }} SISEKAR</p>
+                  <p class="mt-1 text-xs text-slate-500">{{ userRole }} SEKAR</p>
                 </div>
 
                 <div class="p-2">
