@@ -741,10 +741,67 @@ function nilaiKolom(item, column) {
   return item[column.key] ?? "-";
 }
 
-function bukaDokumen(path) {
-  if (!path) return;
+// =====================================================
+// PERBAIKAN AKSES DOKUMEN
+// =====================================================
 
-  window.open(`/storage/${path}`, "_blank", "noopener,noreferrer");
+function urlDokumen(path, jenis = activeTab.value) {
+  if (!path) return null;
+
+  let filePath = String(path).trim();
+
+  if (!filePath) return null;
+
+  // URL eksternal tidak perlu diubah.
+  if (/^(https?:)?\/\//i.test(filePath)) {
+    return filePath;
+  }
+
+  // Samakan separator Windows dan Linux.
+  filePath = filePath.replace(/\\/g, "/");
+
+  // Hilangkan slash di awal.
+  filePath = filePath.replace(/^\/+/, "");
+
+  // Hilangkan prefix yang mungkin tersimpan di database.
+  filePath = filePath.replace(/^public\//i, "");
+  filePath = filePath.replace(/^storage\//i, "");
+
+  // Jika database hanya menyimpan nama file,
+  // tambahkan folder sesuai jenis riwayat.
+  if (!filePath.includes("/")) {
+    const folderRiwayat = [
+      "pendidikan",
+      "kepangkatan",
+      "fungsional",
+      "struktural",
+      "penempatan",
+    ];
+
+    if (folderRiwayat.includes(jenis)) {
+      filePath = `pegawai/${jenis}/${filePath}`;
+    }
+  }
+
+  // Encode setiap bagian path tanpa menghilangkan separator "/".
+  const encodedPath = filePath
+    .split("/")
+    .filter(Boolean)
+    .map((segment) => encodeURIComponent(segment))
+    .join("/");
+
+  return `/storage/${encodedPath}`;
+}
+
+function bukaDokumen(path) {
+  const url = urlDokumen(path);
+
+  if (!url) {
+    showToast("Lokasi dokumen tidak ditemukan.", "error");
+    return;
+  }
+
+  window.open(url, "_blank", "noopener,noreferrer");
 }
 </script>
 
