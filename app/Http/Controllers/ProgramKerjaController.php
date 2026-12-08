@@ -108,14 +108,29 @@ class ProgramKerjaController extends Controller
         return back()->with('success', 'Program kerja berhasil dihapus.');
     }
 
+
     public function download(ProgramKerja $programKerja)
     {
         abort_unless(
-            $programKerja->dokumen &&
-            Storage::disk('public')->exists($programKerja->dokumen),
-            404
+            $programKerja->dokumen,
+            404,
+            'Dokumen tidak tersedia.'
         );
 
-        return Storage::disk('public')->download($programKerja->dokumen);
+        $path = storage_path(
+            'app/public/' . ltrim($programKerja->dokumen, '/')
+        );
+
+        abort_unless(
+            is_file($path) && is_readable($path),
+            404,
+            'File dokumen tidak ditemukan.'
+        );
+
+        return response()->download(
+            $path,
+            basename($path)
+        );
     }
+
 }

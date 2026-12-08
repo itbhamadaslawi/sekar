@@ -119,6 +119,7 @@ class DokumenKepegawaianController extends Controller
         return back()->with('success', 'Dokumen berhasil dihapus.');
     }
 
+
     public function download(DokumenKepegawaian $dokumen)
     {
         abort_unless(
@@ -127,12 +128,12 @@ class DokumenKepegawaianController extends Controller
             'Path dokumen kosong.'
         );
 
-        $path = public_path(
-            'storage/dokumen-kepegawaian/' . $dokumen->dokumen
+        $path = storage_path(
+            'app/public/dokumen-kepegawaian/' . basename($dokumen->dokumen)
         );
 
         abort_unless(
-            file_exists($path) && is_file($path),
+            file_exists($path) && is_file($path) && is_readable($path),
             404,
             'File dokumen tidak ditemukan.'
         );
@@ -142,4 +143,5 @@ class DokumenKepegawaianController extends Controller
             basename($path)
         );
     }
+
 }
