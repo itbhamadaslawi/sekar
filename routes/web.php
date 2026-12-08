@@ -37,15 +37,27 @@ Route::get('/optimize', function () {
     return redirect('/');
 });
 
-// Storage File
-Route::get('/storage/{path}', function ($path) {
-    $file = storage_path('app/public/' . $path);
 
-    if (!is_file($file)) {
+
+// STORAGE FILE
+Route::get('/storage/{path}', function ($path) {
+
+    $basePath = realpath(storage_path('app/public'));
+
+    $file = realpath(storage_path('app/public/' . $path));
+
+    if (
+        !$basePath ||
+        !$file ||
+        !str_starts_with($file, $basePath . DIRECTORY_SEPARATOR) ||
+        !is_file($file) ||
+        !is_readable($file)
+    ) {
         abort(404);
     }
 
     return response()->file($file);
+
 })->where('path', '.*');
 
 
