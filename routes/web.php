@@ -26,8 +26,27 @@ use App\Http\Controllers\PegawaiController;
 use App\Http\Controllers\InfografisController;
 use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DosenController;
-    use App\Http\Controllers\SertifikatController;
+use App\Http\Controllers\SertifikatController;
+use Illuminate\Support\Facades\Artisan;
 
+
+
+// Artisan
+Route::get('/optimize', function () {
+    Artisan::call('optimize:clear');
+    return redirect('/');
+});
+
+// Storage File
+Route::get('/storage/{path}', function ($path) {
+    $file = storage_path('app/public/' . $path);
+
+    if (!is_file($file)) {
+        abort(404);
+    }
+
+    return response()->file($file);
+})->where('path', '.*');
 
 
 // =====================================================
@@ -383,31 +402,31 @@ Route::middleware(['auth', 'active'])->group(function () {
 
 
 
-Route::prefix('pegawai/sertifikat')
-    ->name('pegawai.sertifikat.')
-    ->group(function () {
+    Route::prefix('pegawai/sertifikat')
+        ->name('pegawai.sertifikat.')
+        ->group(function () {
 
-        // Halaman utama sertifikat
-        Route::get('/', [SertifikatController::class, 'index'])
-            ->name('index')
-            ->middleware('permission:pegawai.view');
+            // Halaman utama sertifikat
+            Route::get('/', [SertifikatController::class, 'index'])
+                ->name('index')
+                ->middleware('permission:pegawai.view');
 
-        // Sertifikat Pendidik
-        Route::get('/pendidik', [SertifikatController::class, 'pendidik'])
-            ->name('pendidik')
-            ->middleware('permission:pegawai.view');
+            // Sertifikat Pendidik
+            Route::get('/pendidik', [SertifikatController::class, 'pendidik'])
+                ->name('pendidik')
+                ->middleware('permission:pegawai.view');
 
-        // Sertifikat Kompetensi
-        Route::get('/kompetensi', [SertifikatController::class, 'kompetensi'])
-            ->name('kompetensi')
-            ->middleware('permission:pegawai.view');
+            // Sertifikat Kompetensi
+            Route::get('/kompetensi', [SertifikatController::class, 'kompetensi'])
+                ->name('kompetensi')
+                ->middleware('permission:pegawai.view');
 
-        // Sertifikat Tendik
-        Route::get('/tendik', [SertifikatController::class, 'tendik'])
-            ->name('tendik')
-            ->middleware('permission:pegawai.view');
+            // Sertifikat Tendik
+            Route::get('/tendik', [SertifikatController::class, 'tendik'])
+                ->name('tendik')
+                ->middleware('permission:pegawai.view');
 
-    });
+        });
 
 
 
