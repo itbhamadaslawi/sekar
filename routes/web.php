@@ -37,40 +37,15 @@ Route::get('/optimize', function () {
     return redirect('/');
 });
 
-Route::get('/cek-file-storage', function () {
-
-    $path = storage_path('app/public/dokumen/SK_ABDUL_MUTHOLIB.pdf');
-
-    return [
-        'path' => $path,
-        'exists' => file_exists($path),
-        'is_file' => is_file($path),
-        'readable' => is_readable($path),
-        'permission' => file_exists($path)
-            ? substr(sprintf('%o', fileperms($path)), -4)
-            : null,
-    ];
-});
-
-// STORAGE FILE
+// Storage File
 Route::get('/storage/{path}', function ($path) {
+    $file = storage_path('app/public/' . $path);
 
-    $basePath = realpath(storage_path('app/public'));
-
-    $file = realpath(storage_path('app/public/' . $path));
-
-    if (
-        !$basePath ||
-        !$file ||
-        !str_starts_with($file, $basePath . DIRECTORY_SEPARATOR) ||
-        !is_file($file) ||
-        !is_readable($file)
-    ) {
+    if (!is_file($file)) {
         abort(404);
     }
 
     return response()->file($file);
-
 })->where('path', '.*');
 
 
