@@ -37,15 +37,15 @@ Route::get('/optimize', function () {
     return redirect('/');
 });
 
-// Storage File
 Route::get('/storage/{path}', function ($path) {
-    $file = storage_path('app/public/' . $path);
 
-    if (!is_file($file)) {
-        abort(404);
-    }
+    return response()->json([
+        'ROUTE' => 'LARAVEL STORAGE AKTIF',
+        'PATH' => $path,
+        'FILE' => storage_path('app/public/' . $path),
+        'EXISTS' => file_exists(storage_path('app/public/' . $path)),
+    ]);
 
-    return response()->file($file);
 })->where('path', '.*');
 
 
