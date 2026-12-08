@@ -37,7 +37,20 @@ Route::get('/optimize', function () {
     return redirect('/');
 });
 
+Route::get('/cek-file-storage', function () {
 
+    $path = storage_path('app/public/dokumen/SK_ABDUL_MUTHOLIB.pdf');
+
+    return [
+        'path' => $path,
+        'exists' => file_exists($path),
+        'is_file' => is_file($path),
+        'readable' => is_readable($path),
+        'permission' => file_exists($path)
+            ? substr(sprintf('%o', fileperms($path)), -4)
+            : null,
+    ];
+});
 
 // STORAGE FILE
 Route::get('/storage/{path}', function ($path) {
