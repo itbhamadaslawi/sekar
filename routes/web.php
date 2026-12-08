@@ -37,15 +37,37 @@ Route::get('/optimize', function () {
     return redirect('/');
 });
 
+// =====================================================
+// STORAGE REDIRECT - LITESPEED
+// =====================================================
+
+Route::get('/storage/{path}', function ($path) {
+    return redirect('/file/' . $path, 301);
+})->where('path', '.*');
+
+
+// =====================================================
+// FILE STORAGE
+// =====================================================
+
 Route::get('/file/{path}', function ($path) {
 
-    $file = storage_path('app/public/' . $path);
+    $basePath = realpath(storage_path('app/public'));
+    $file = realpath(storage_path('app/public/' . $path));
 
-    if (!is_file($file) || !is_readable($file)) {
+    if (
+        !$basePath ||
+        !$file ||
+        !str_starts_with($file, $basePath . DIRECTORY_SEPARATOR) ||
+        !is_file($file) ||
+        !is_readable($file)
+    ) {
         abort(404);
     }
 
-    return response()->file($file);
+    return response()->file($file, [
+        'Content-Disposition' => 'inline; filename="' . basename($file) . '"',
+    ]);
 
 })->where('path', '.*');
 
