@@ -24,17 +24,11 @@ import {
 const props = defineProps({
   accounts: {
     type: Object,
-    default: () => ({
-      data: [],
-      links: [],
-    }),
+    default: () => ({ data: [], links: [] }),
   },
   filters: {
     type: Object,
-    default: () => ({
-      search: "",
-      status: "semua",
-    }),
+    default: () => ({ search: "", status: "semua" }),
   },
   statistik: {
     type: Object,
@@ -84,7 +78,7 @@ watch([search, status], () => {
 
   searchTimer = setTimeout(() => {
     router.get(
-      route("pengaturan.sinkronisasi-akun.index"),
+      "/pengaturan/sinkronisasi-akun",
       {
         search: search.value || undefined,
         status: status.value,
@@ -115,8 +109,6 @@ async function bukaDropdownPegawai() {
   employeeDropdown.value = true;
   attendanceDropdown.value = false;
 
-  if (employeeOptions.value.length) return;
-
   await muatPegawai(employeeSearch.value);
 }
 
@@ -133,7 +125,10 @@ async function muatPegawai(keyword = "") {
     }
   } catch (error) {
     console.error("Gagal mengambil data pegawai:", error);
-    employeeOptions.value = [];
+
+    if (requestId === employeeRequest) {
+      employeeOptions.value = [];
+    }
   } finally {
     if (requestId === employeeRequest) {
       loadingEmployee.value = false;
@@ -152,7 +147,7 @@ watch(employeeSearch, (value) => {
 });
 
 function pilihPegawai(item) {
-  form.id_pegawai = item.value;
+  form.id_pegawai = String(item.value);
   selectedEmployeeLabel.value = item.label;
 
   employeeSearch.value = "";
@@ -165,8 +160,6 @@ function pilihPegawai(item) {
 async function bukaDropdownAbsensi() {
   attendanceDropdown.value = true;
   employeeDropdown.value = false;
-
-  if (attendanceOptions.value.length) return;
 
   await muatAbsensi(attendanceSearch.value);
 }
@@ -184,7 +177,10 @@ async function muatAbsensi(keyword = "") {
     }
   } catch (error) {
     console.error("Gagal mengambil data absensi:", error);
-    attendanceOptions.value = [];
+
+    if (requestId === attendanceRequest) {
+      attendanceOptions.value = [];
+    }
   } finally {
     if (requestId === attendanceRequest) {
       loadingAttendance.value = false;
@@ -203,7 +199,7 @@ watch(attendanceSearch, (value) => {
 });
 
 function pilihAbsensi(item) {
-  form.kode_absensi = item.value;
+  form.kode_absensi = String(item.value);
   selectedAttendanceLabel.value = item.label;
 
   attendanceSearch.value = "";
@@ -212,44 +208,49 @@ function pilihAbsensi(item) {
   form.clearErrors("kode_absensi");
 }
 
-// MEMUAT LABEL DATA YANG SUDAH TERSIMPAN
+// LABEL PEGAWAI TERSIMPAN
 async function isiLabelPegawai(account) {
   if (!account.id_pegawai) {
     selectedEmployeeLabel.value = "";
     return;
   }
 
+  const idPegawai = String(account.id_pegawai);
   const nama = account.pegawai?.nama;
 
   if (nama) {
-    selectedEmployeeLabel.value = `${account.id_pegawai} - ${nama}`;
+    selectedEmployeeLabel.value = `${idPegawai} - ${nama}`;
     return;
   }
 
   try {
-    const data = await cariData("pegawai", account.id_pegawai);
-    const item = data.find((row) => String(row.value) === String(account.id_pegawai));
+    const data = await cariData("pegawai", idPegawai);
 
-    selectedEmployeeLabel.value = item?.label || account.id_pegawai;
+    const item = data.find((row) => String(row.value) === idPegawai);
+
+    selectedEmployeeLabel.value = item?.label || idPegawai;
   } catch {
-    selectedEmployeeLabel.value = account.id_pegawai;
+    selectedEmployeeLabel.value = idPegawai;
   }
 }
 
+// LABEL ABSENSI TERSIMPAN
 async function isiLabelAbsensi(account) {
   if (!account.kode_absensi) {
     selectedAttendanceLabel.value = "";
     return;
   }
 
+  const kodeAbsensi = String(account.kode_absensi);
+
   try {
-    const data = await cariData("absensi", account.kode_absensi);
+    const data = await cariData("absensi", kodeAbsensi);
 
-    const item = data.find((row) => String(row.value) === String(account.kode_absensi));
+    const item = data.find((row) => String(row.value) === kodeAbsensi);
 
-    selectedAttendanceLabel.value = item?.label || account.kode_absensi;
+    selectedAttendanceLabel.value = item?.label || kodeAbsensi;
   } catch {
-    selectedAttendanceLabel.value = account.kode_absensi;
+    selectedAttendanceLabel.value = kodeAbsensi;
   }
 }
 
@@ -260,8 +261,9 @@ async function bukaSinkronisasi(account) {
   form.reset();
   form.clearErrors();
 
-  form.id_pegawai = account.id_pegawai || "";
-  form.kode_absensi = account.kode_absensi || "";
+  form.id_pegawai = account.id_pegawai ? String(account.id_pegawai) : "";
+
+  form.kode_absensi = account.kode_absensi ? String(account.kode_absensi) : "";
 
   employeeSearch.value = "";
   attendanceSearch.value = "";
@@ -297,6 +299,7 @@ function tutupModal() {
   form.clearErrors();
 }
 
+// SIMPAN SINKRONISASI
 function simpanSinkronisasi() {
   if (!selectedAccount.value) return;
 
@@ -304,11 +307,11 @@ function simpanSinkronisasi() {
     return;
   }
 
+  form.id_pegawai = String(form.id_pegawai);
+  form.kode_absensi = String(form.kode_absensi);
+
   form.put(
-    route(
-      "pengaturan.sinkronisasi-akun.sinkronisasi",
-      selectedAccount.value.id_sso_account
-    ),
+    `/pengaturan/sinkronisasi-akun/${selectedAccount.value.id_sso_account}/sinkronisasi`,
     {
       preserveScroll: true,
       onSuccess: () => tutupModal(),
@@ -316,13 +319,14 @@ function simpanSinkronisasi() {
   );
 }
 
+// BATALKAN SINKRONISASI
 function batalkanSinkronisasi(account) {
   if (!confirm(`Batalkan sinkronisasi akun ${account.nama || account.email}?`)) {
     return;
   }
 
   router.put(
-    route("pengaturan.sinkronisasi-akun.batalkan", account.id_sso_account),
+    `/pengaturan/sinkronisasi-akun/${account.id_sso_account}/batalkan`,
     {},
     {
       preserveScroll: true,
@@ -330,6 +334,7 @@ function batalkanSinkronisasi(account) {
   );
 }
 
+// FORMAT TANGGAL
 function formatTanggal(value) {
   if (!value) return "-";
 
@@ -346,6 +351,9 @@ onBeforeUnmount(() => {
   clearTimeout(searchTimer);
   clearTimeout(employeeTimer);
   clearTimeout(attendanceTimer);
+
+  employeeRequest++;
+  attendanceRequest++;
 });
 </script>
 

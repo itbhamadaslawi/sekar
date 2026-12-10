@@ -24,10 +24,11 @@ class LoginController extends Controller
         ]);
 
         $credentials['is_active'] = true;
+        $credentials['is_sso'] = false;
 
-        if (! Auth::attempt($credentials, $request->boolean('remember'))) {
+        if (!Auth::attempt($credentials, $request->boolean('remember'))) {
             throw ValidationException::withMessages([
-                'email' => 'Email atau password yang Anda masukkan salah.',
+                'email' => 'Email atau password salah, atau akun ini hanya dapat login melalui SSO.',
             ]);
         }
 

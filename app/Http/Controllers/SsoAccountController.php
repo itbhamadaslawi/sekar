@@ -9,6 +9,7 @@ use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
 use App\Models\Pegawai;
 use App\Models\Absensi;
+use App\Models\User;
 class SsoAccountController extends Controller
 {
     /**
@@ -69,10 +70,9 @@ class SsoAccountController extends Controller
     /**
      * Menghubungkan akun SSO dengan data pegawai.
      */
-    public function sinkronisasi(
-        Request $request,
-        SsoAccount $ssoAccount
-    ) {
+
+    public function sinkronisasi(Request $request, SsoAccount $ssoAccount)
+    {
         $validated = $request->validate([
             'id_pegawai' => [
                 'required',
@@ -80,30 +80,26 @@ class SsoAccountController extends Controller
                 'max:50',
                 'exists:pegawai,id_pegawai',
             ],
-
             'kode_absensi' => [
                 'required',
                 'string',
                 'max:100',
+                'exists:absensi,kode',
             ],
         ], [
             'id_pegawai.required' => 'Pegawai wajib dipilih.',
             'id_pegawai.exists' => 'Data pegawai tidak ditemukan.',
-            'kode_absensi.required' => 'Kode absensi wajib diisi.',
+            'kode_absensi.required' => 'Kode absensi wajib dipilih.',
+            'kode_absensi.exists' => 'Kode absensi tidak ditemukan.',
         ]);
 
         DB::transaction(function () use ($validated, $ssoAccount) {
 
-            // Pastikan pegawai belum terhubung ke akun SSO lain.
             $sudahTerhubung = SsoAccount::where(
                 'id_pegawai',
                 $validated['id_pegawai']
             )
-                ->where(
-                    'id_sso_account',
-                    '!=',
-                    $ssoAccount->id_sso_account
-                )
+                ->where('id_sso_account', '!=', $ssoAccount->id_sso_account)
                 ->exists();
 
             if ($sudahTerhubung) {
@@ -112,9 +108,63 @@ class SsoAccountController extends Controller
                 ]);
             }
 
+            if (empty($ssoAccount->email)) {
+                throw ValidationException::withMessages([
+                    'id_pegawai' => 'Akun SSO belum memiliki email. Lengkapi email di Keycloak terlebih dahulu.',
+                ]);
+            }
+
+            $user = User::where(
+                'id_pegawai',
+                $validated['id_pegawai']
+            )->first();
+
+            $emailUser = User::where('email', $ssoAccount->email)->first();
+
+            if ($emailUser && (!$user || $emailUser->id !== $user->id)) {
+                throw ValidationException::withMessages([
+                    'id_pegawai' => 'Email SSO sudah digunakan oleh akun pengguna lain.',
+                ]);
+            }
+
+            // Buat akun jika belum tersedia
+            if (!$user) {
+                $user = new User();
+
+                $user->forceFill([
+                    'name' => $ssoAccount->nama ?: $ssoAccount->username,
+                    'email' => $ssoAccount->email,
+                    'password' => \Illuminate\Support\Str::random(64),
+                    'id_pegawai' => $validated['id_pegawai'],
+                    'is_sso' => true,
+                    'is_active' => true,
+                ]);
+
+                $user->save();
+
+                // Role default akun SSO baru
+                $user->assignRole('user');
+
+            } else {
+                $user->forceFill([
+                    'name' => $ssoAccount->nama ?: $ssoAccount->username,
+                    'email' => $ssoAccount->email,
+                    'id_pegawai' => $validated['id_pegawai'],
+                    'is_sso' => true,
+                    'is_active' => true,
+                ]);
+
+                $user->save();
+
+                // Berikan role user hanya jika belum memiliki role
+                if ($user->getRoleNames()->isEmpty()) {
+                    $user->assignRole('user');
+                }
+            }
+
             $ssoAccount->update([
-                'id_pegawai' => $validated['id_pegawai'],
-                'kode_absensi' => $validated['kode_absensi'],
+                'id_pegawai' => (string) $validated['id_pegawai'],
+                'kode_absensi' => (string) $validated['kode_absensi'],
                 'status_sinkronisasi' => 'tersinkron',
                 'tanggal_sinkronisasi' => now(),
             ]);
@@ -122,9 +172,10 @@ class SsoAccountController extends Controller
 
         return back()->with(
             'success',
-            'Akun SSO berhasil disinkronisasi.'
+            'Sinkronisasi berhasil. Akun pengguna SEKAR berhasil dibuat dan mendapatkan role.'
         );
     }
+
 
     /**
      * Membatalkan sinkronisasi akun.

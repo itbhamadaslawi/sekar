@@ -12,9 +12,6 @@ use Throwable;
 
 class SsoAuthController extends Controller
 {
-    /**
-     * Redirect ke Keycloak.
-     */
     public function redirect()
     {
         return Socialite::driver('keycloak')
@@ -22,9 +19,6 @@ class SsoAuthController extends Controller
             ->redirect();
     }
 
-    /**
-     * Callback dari Keycloak.
-     */
     public function callback(Request $request)
     {
         try {
@@ -33,11 +27,12 @@ class SsoAuthController extends Controller
             $sub = $ssoUser->getId();
 
             if (!$sub) {
-                return redirect()->route('login')->withErrors([
+                return redirect('/login')->withErrors([
                     'sso' => 'Identitas akun SSO tidak valid.',
                 ]);
             }
 
+            // SIMPAN IDENTITAS SSO
             $account = SsoAccount::firstOrNew([
                 'sso_sub' => $sub,
             ]);
@@ -53,24 +48,30 @@ class SsoAuthController extends Controller
 
             $account->save();
 
+            // CEK STATUS SINKRONISASI
             if (
                 $account->status_sinkronisasi !== 'tersinkron' ||
                 empty($account->id_pegawai) ||
                 empty($account->kode_absensi)
             ) {
-                return redirect()->route('login')->withErrors([
-                    'sso' => 'Akun SSO berhasil dikenali, tetapi belum disinkronisasi oleh Superadmin SEKAR. Silakan hubungi administrator.',
+                return redirect('/login')->withErrors([
+                    'sso' => 'Akun SSO belum disinkronisasi oleh Superadmin SEKAR.',
                 ]);
             }
 
-            $user = User::where('id_pegawai', $account->id_pegawai)->first();
+            // CARI AKUN USER BERDASARKAN ID PEGAWAI
+            $user = User::where(
+                'id_pegawai',
+                $account->id_pegawai
+            )->first();
 
             if (!$user) {
-                return redirect()->route('login')->withErrors([
-                    'sso' => 'Akun SSO sudah disinkronisasi, tetapi akun pengguna SEKAR tidak ditemukan.',
+                return redirect('/login')->withErrors([
+                    'sso' => 'Akun pengguna SEKAR belum ditemukan. Silakan hubungi administrator.',
                 ]);
             }
 
+            // LOGIN
             Auth::login($user);
 
             $request->session()->regenerate();
@@ -84,9 +85,11 @@ class SsoAuthController extends Controller
         } catch (Throwable $e) {
             Log::error('SSO Keycloak SEKAR gagal', [
                 'message' => $e->getMessage(),
+                'file' => $e->getFile(),
+                'line' => $e->getLine(),
             ]);
 
-            return redirect()->route('login')->withErrors([
+            return redirect('/login')->withErrors([
                 'sso' => 'Login SSO gagal. Silakan coba kembali atau hubungi administrator.',
             ]);
         }
