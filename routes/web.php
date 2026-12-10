@@ -28,6 +28,11 @@ use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\DosenController;
 use App\Http\Controllers\SertifikatController;
 use Illuminate\Support\Facades\Artisan;
+use App\Http\Controllers\AbsensiController;
+
+use App\Http\Controllers\SsoAccountController;
+
+use App\Http\Controllers\SsoAuthController;
 
 
 
@@ -44,6 +49,8 @@ Route::get('/optimize', function () {
 Route::get('/storage/{path}', function ($path) {
     return redirect('/file/' . $path, 301);
 })->where('path', '.*');
+
+
 
 
 // =====================================================
@@ -72,6 +79,15 @@ Route::get('/file/{path}', function ($path) {
 })->where('path', '.*');
 
 
+
+
+Route::get('/sso/redirect', [SsoAuthController::class, 'redirect'])
+    ->name('sso.redirect');
+
+Route::get('/sso/callback', [SsoAuthController::class, 'callback'])
+    ->name('sso.callback');
+
+    
 // =====================================================
 // HOME
 // =====================================================
@@ -328,6 +344,25 @@ Route::middleware(['auth', 'active'])->group(function () {
 
             });
 
+
+            Route::prefix('/sinkronisasi-akun')
+                ->name('pengaturan.sinkronisasi-akun.')
+                ->middleware('role:superadmin')
+                ->group(function () {
+                    Route::get('/', [SsoAccountController::class, 'index'])
+                        ->name('index');
+
+                    Route::put('/{ssoAccount}/sinkronisasi', [
+                        SsoAccountController::class,
+                        'sinkronisasi'
+                    ])->name('sinkronisasi');
+
+                    Route::put('/{ssoAccount}/batalkan', [
+                        SsoAccountController::class,
+                        'batalkan'
+                    ])->name('batalkan');
+                });
+
         });
 
 
@@ -371,6 +406,33 @@ Route::middleware(['auth', 'active'])->group(function () {
             Route::put('/{dokumen}', [DokumenKepegawaianController::class, 'update'])->name('update');
             Route::delete('/{dokumen}', [DokumenKepegawaianController::class, 'destroy'])->name('destroy');
             Route::get('/{dokumen}/download', [DokumenKepegawaianController::class, 'download'])->name('download');
+        });
+
+        Route::prefix('presensi')->name('presensi.')->group(function () {
+            Route::get('/', [AbsensiController::class, 'index'])
+                ->name('index');
+            Route::get('/setting', [AbsensiController::class, 'setting'])
+                ->name('setting');
+            Route::post('/setting', [AbsensiController::class, 'updateSetting'])
+                ->name('setting.update');
+
+            Route::get('/import', [AbsensiController::class, 'import'])
+                ->name('import');
+
+            Route::post('/simpan-import', [AbsensiController::class, 'simpanImport'])
+                ->name('simpan-import');
+
+            Route::get('/export', [AbsensiController::class, 'exportPage'])
+                ->name('presensi.export');
+
+            Route::put('/{absensi}', [AbsensiController::class, 'update'])
+                ->name('presensi.update');
+
+            Route::delete('/{id}', [AbsensiController::class, 'destroy'])
+                ->name('destroy');
+
+            Route::delete('/', [AbsensiController::class, 'destroyAll'])
+                ->name('destroyAll');
         });
 
     });
@@ -450,6 +512,7 @@ Route::middleware(['auth', 'active'])->group(function () {
                 ->middleware('permission:pegawai.view');
 
         });
+
 
 
 

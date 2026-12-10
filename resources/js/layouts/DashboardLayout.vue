@@ -1,7 +1,6 @@
 <script setup>
 import { ref, computed, watch } from "vue";
 import { Link, router, usePage } from "@inertiajs/vue3";
-
 import UbahPasswordModal from "@/Components/Modal/UbahPasswordModal.vue";
 
 const page = usePage();
@@ -49,6 +48,20 @@ const formatNotificationDate = (date) => {
     year: "numeric",
   }).format(parsed);
 };
+
+// ==========================================
+// ROLE USER
+// ==========================================
+
+const roleNames = computed(() =>
+  (page.props.auth?.user?.roles ?? []).map((role) => role.name)
+);
+
+const isSuperAdmin = computed(() => roleNames.value.includes("superadmin"));
+
+const isAdmin = computed(() => roleNames.value.includes("admin"));
+
+const isUser = computed(() => roleNames.value.includes("user"));
 
 // ==========================================
 // PERMISSION
@@ -109,23 +122,33 @@ const menuGroups = [
         icon: "grid",
         route: "/dashboard",
         permission: "dashboard.view",
+        roles: ["superadmin", "admin", "user"],
       },
       {
         label: "Infografis",
         icon: "chart",
         route: "/infografis",
+        roles: ["superadmin", "admin"],
       },
       {
         label: "Pengumuman",
         icon: "megaphone",
         route: "/pengumuman",
         permission: "pengumuman.view",
+        roles: ["superadmin", "admin", "user"],
+      },
+      {
+        label: "Data Saya",
+        icon: "users",
+        route: "/data-saya",
+        roles: ["superadmin", "admin", "user"],
       },
       {
         label: "Data Pegawai",
         icon: "users",
         route: "/pegawai",
         permission: "pegawai.view",
+        roles: ["superadmin", "admin", "user"],
         children: [
           {
             label: "Semua Pegawai",
@@ -178,6 +201,7 @@ const menuGroups = [
         icon: "reference",
         route: "/referensi",
         permission: "referensi.view",
+        roles: ["superadmin", "admin"],
         children: [
           {
             label: "Agama",
@@ -221,6 +245,7 @@ const menuGroups = [
         icon: "briefcase",
         route: "/kepegawaian",
         permission: "kepegawaian.view",
+        roles: ["superadmin", "admin", "user"],
         children: [
           {
             label: "Program",
@@ -253,18 +278,27 @@ const menuGroups = [
         label: "Pengaturan",
         icon: "setting",
         route: "/pengaturan",
+        roles: ["superadmin"],
         children: [
           {
             label: "Log Sistem",
             icon: "activity",
             route: "/pengaturan/log",
+            roles: ["superadmin"],
             permission: "logs.view",
           },
           {
             label: "Manajemen User",
             icon: "users",
             route: "/pengaturan/users",
+            roles: ["superadmin"],
             permission: "users.view",
+          },
+          {
+            label: "Sinkronisasi Akun",
+            icon: "users",
+            route: "/pengaturan/sinkronisasi-akun",
+            roles: ["superadmin"],
           },
         ],
       },
@@ -273,18 +307,25 @@ const menuGroups = [
 ];
 
 // ==========================================
-// FILTER MENU BERDASARKAN PERMISSION
+// FILTER MENU BERDASARKAN ROLE & PERMISSION
 // ==========================================
 
 const filterItems = (items) => {
   return items
     .map((item) => {
+      const roleAllowed =
+        !item.roles || item.roles.some((role) => roleNames.value.includes(role));
+
       const children = item.children ? filterItems(item.children) : undefined;
 
       const hasChildren = children?.length > 0;
-      const allowed = can(item.permission);
+      const permissionAllowed = can(item.permission);
 
-      if (!allowed && !hasChildren) return null;
+      // Sembunyikan jika role tidak sesuai dan tidak memiliki submenu
+      if (!roleAllowed && !hasChildren) return null;
+
+      // Sembunyikan jika permission tidak sesuai dan tidak memiliki submenu
+      if (!permissionAllowed && !hasChildren) return null;
 
       return {
         ...item,
@@ -312,19 +353,9 @@ const userName = computed(() => page.props.auth?.user?.name ?? "Administrator");
 const userInitial = computed(() => userName.value.charAt(0).toUpperCase());
 
 const userRole = computed(() => {
-  const roles = page.props.auth?.user?.roles ?? [];
-
-  if (roles.some((role) => role.name === "superadmin")) {
-    return "Super Administrator";
-  }
-
-  if (roles.some((role) => role.name === "admin")) {
-    return "Administrator";
-  }
-
-  if (roles.some((role) => role.name === "user")) {
-    return "Pengguna";
-  }
+  if (isSuperAdmin.value) return "Super Administrator";
+  if (isAdmin.value) return "Administrator";
+  if (isUser.value) return "Pengguna";
 
   return "Pengguna";
 });
@@ -333,7 +364,6 @@ const userRole = computed(() => {
 // STATUS MENU AKTIF
 // ==========================================
 
-// Pengecekan URL menu dan submenu
 const isActive = (url) => {
   const current = currentPath.value;
   const target = url.replace(/\/+$/, "") || "/";
@@ -348,7 +378,7 @@ const isPegawaiIndexActive = () => {
   );
 };
 
-// Status aktif menu level 1, 2, dan 3
+// Status aktif menu dan submenu
 const isMenuItemActive = (url) => {
   const target = url.replace(/\/+$/, "") || "/";
 
@@ -356,7 +386,8 @@ const isMenuItemActive = (url) => {
     return isPegawaiIndexActive();
   }
 
-  return currentPath.value === target;
+  // Termasuk halaman turunan seperti import dan export
+  return currentPath.value === target || currentPath.value.startsWith(`${target}/`);
 };
 
 // Cek submenu bertingkat
@@ -742,6 +773,20 @@ const closeMobileSidebar = () => {
                   <path d="m3 11 18-5v12L3 13z" />
                   <path d="M11.6 14.8 13 21H8l-2-7" />
                   <path d="M21 10v4" />
+                </svg>
+
+                <!-- ICON LAINNYA -->
+                <svg
+                  v-else-if="item.icon === 'users'"
+                  class="h-[19px] w-[19px] shrink-0"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.8"
+                >
+                  <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+                  <circle cx="9" cy="7" r="4" />
+                  <path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75" />
                 </svg>
 
                 <span v-if="!sidebarCollapsed" class="whitespace-nowrap">
