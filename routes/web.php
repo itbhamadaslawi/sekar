@@ -87,7 +87,7 @@ Route::get('/sso/redirect', [SsoAuthController::class, 'redirect'])
 Route::get('/sso/callback', [SsoAuthController::class, 'callback'])
     ->name('sso.callback');
 
-    
+
 // =====================================================
 // HOME
 // =====================================================
@@ -361,6 +361,12 @@ Route::middleware(['auth', 'active'])->group(function () {
                         SsoAccountController::class,
                         'batalkan'
                     ])->name('batalkan');
+
+
+                    Route::get(
+                        '/pencarian',
+                        [SsoAccountController::class, 'pencarian']
+                    )->name('pengaturan.sinkronisasi-akun.pencarian');
                 });
 
         });

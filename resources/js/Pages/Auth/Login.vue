@@ -2,6 +2,7 @@
 import { ref } from "vue";
 import { Head, useForm } from "@inertiajs/vue3";
 import Spinner from "../../Components/Spinner.vue";
+import { AlertCircle } from "lucide-vue-next";
 
 const showPassword = ref(false);
 
@@ -52,8 +53,6 @@ const submit = () => {
           alt="Ilustrasi Sistem Kepegawaian SEKAR"
           class="h-auto w-full max-h-[250px] object-contain drop-shadow-[0_15px_20px_rgba(22,101,52,0.08)] sm:max-h-[340px] lg:max-h-[500px] xl:max-h-[570px]"
         />
-
-        <!-- Branding -->
       </div>
     </section>
 
@@ -79,7 +78,18 @@ const submit = () => {
             Gunakan akun kepegawaian Anda untuk mengakses sistem SEKAR.
           </p>
         </div>
+        <div
+          v-if="$page.props.errors?.sso"
+          class="mb-4 flex items-start gap-3 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700"
+        >
+          <AlertCircle class="mt-0.5 h-5 w-5 shrink-0" />
 
+          <div>
+            <p class="font-semibold">Login SSO Gagal</p>
+            <p class="mt-1">{{ $page.props.errors.sso }}</p>
+          </div>
+        </div>
+        <!-- LOGIN BIASA -->
         <form @submit.prevent="submit" class="space-y-5 sm:space-y-6">
           <!-- Email -->
           <div>
@@ -230,6 +240,7 @@ const submit = () => {
           <div class="absolute inset-0 flex items-center">
             <div class="w-full border-t border-[#E8DFC2]"></div>
           </div>
+
           <div class="relative flex justify-center">
             <span class="bg-[#FFFDF2] px-4 text-xs text-gray-500">
               ATAU MASUK MENGGUNAKAN
@@ -240,10 +251,10 @@ const submit = () => {
         <!-- LOGIN SSO -->
         <a
           href="/sso/redirect"
-          class="flex h-12 w-full items-center justify-center gap-3 rounded-lg border border-green-700 bg-white px-4 text-sm font-semibold text-green-800 shadow-sm transition hover:bg-green-50 focus:outline-none focus:ring-4 focus:ring-green-700/10"
+          class="group flex h-12 w-full items-center justify-center gap-3 rounded-lg border border-green-700 bg-white px-4 text-sm font-semibold text-green-800 shadow-sm transition hover:bg-green-50 focus:outline-none focus:ring-4 focus:ring-green-700/10"
         >
           <svg
-            class="h-5 w-5"
+            class="h-5 w-5 transition group-hover:scale-110"
             viewBox="0 0 24 24"
             fill="none"
             stroke="currentColor"
@@ -258,7 +269,7 @@ const submit = () => {
           <span>Masuk dengan SSO Bhamada</span>
         </a>
 
-        <!-- Information -->
+        <!-- INFORMATION -->
         <div
           class="mt-7 flex items-start gap-3 rounded-lg border border-[#F1E7BD] bg-[#FFF9DF] p-4 sm:mt-8"
         >
@@ -276,13 +287,14 @@ const submit = () => {
           </svg>
 
           <p class="text-xs leading-5 text-green-900">
-            Gunakan akun yang telah terdaftar pada sistem kepegawaian SEKAR. Hubungi
-            administrator apabila Anda mengalami kendala saat masuk.
+            Gunakan akun yang telah terdaftar pada sistem kepegawaian SEKAR. Anda juga
+            dapat masuk menggunakan akun SSO Bhamada. Hubungi administrator apabila
+            mengalami kendala saat masuk.
           </p>
         </div>
       </div>
 
-      <!-- Right Footer -->
+      <!-- FOOTER -->
       <footer class="mt-10 text-center sm:mt-12">
         <p class="text-xs leading-5 text-gray-500">
           &copy; {{ new Date().getFullYear() }}

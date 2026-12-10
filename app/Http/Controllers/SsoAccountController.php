@@ -7,7 +7,8 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 use Inertia\Inertia;
-
+use App\Models\Pegawai;
+use App\Models\Absensi;
 class SsoAccountController extends Controller
 {
     /**
@@ -141,5 +142,57 @@ class SsoAccountController extends Controller
             'success',
             'Sinkronisasi akun berhasil dibatalkan.'
         );
+    }
+
+    public function pencarian(Request $request)
+    {
+        $request->validate([
+            'jenis' => 'required|in:pegawai,absensi',
+            'search' => 'nullable|string|max:100',
+        ]);
+
+        $search = trim($request->search ?? '');
+
+        if ($request->jenis === 'pegawai') {
+            $data = Pegawai::query()
+                ->select('id_pegawai', 'nama')
+                ->when($search, function ($query) use ($search) {
+                    $query->where(function ($q) use ($search) {
+                        $q->where('id_pegawai', 'like', "%{$search}%")
+                            ->orWhere('nama', 'like', "%{$search}%");
+                    });
+                })
+                ->orderBy('nama')
+                ->limit(20)
+                ->get()
+                ->map(fn($item) => [
+                    'value' => $item->id_pegawai,
+                    'label' => $item->id_pegawai . ' - ' . $item->nama,
+                ]);
+
+            return response()->json($data);
+        }
+
+        $data = Absensi::query()
+            ->select('kode', 'nama', 'nama_belakang', 'nama_departemen')
+            ->when($search, function ($query) use ($search) {
+                $query->where(function ($q) use ($search) {
+                    $q->where('kode', 'like', "%{$search}%")
+                        ->orWhere('nama', 'like', "%{$search}%")
+                        ->orWhere('nama_belakang', 'like', "%{$search}%");
+                });
+            })
+            ->groupBy('kode', 'nama', 'nama_belakang', 'nama_departemen')
+            ->orderBy('nama')
+            ->limit(20)
+            ->get()
+            ->map(fn($item) => [
+                'value' => $item->kode,
+                'label' => $item->kode . ' - ' .
+                    trim($item->nama . ' ' . $item->nama_belakang),
+                'departemen' => $item->nama_departemen,
+            ]);
+
+        return response()->json($data);
     }
 }

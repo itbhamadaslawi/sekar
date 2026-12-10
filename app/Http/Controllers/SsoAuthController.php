@@ -31,28 +31,20 @@ class SsoAuthController extends Controller
             $ssoUser = Socialite::driver('keycloak')->user();
 
             $sub = $ssoUser->getId();
-            $email = $ssoUser->getEmail();
-            $nama = $ssoUser->getName();
-            $username = $ssoUser->getNickname();
 
             if (!$sub) {
-                return redirect('/login')
-                    ->withErrors([
-                        'email' => 'Identitas akun SSO tidak valid.',
-                    ]);
+                return redirect()->route('login')->withErrors([
+                    'sso' => 'Identitas akun SSO tidak valid.',
+                ]);
             }
 
-            /*
-             * Simpan atau perbarui identitas SSO.
-             * Akun baru otomatis berstatus belum_sinkron.
-             */
             $account = SsoAccount::firstOrNew([
                 'sso_sub' => $sub,
             ]);
 
-            $account->email = $email;
-            $account->nama = $nama;
-            $account->username = $username;
+            $account->email = $ssoUser->getEmail();
+            $account->nama = $ssoUser->getName();
+            $account->username = $ssoUser->getNickname();
             $account->data_sso = $ssoUser->getRaw();
 
             if (!$account->exists) {
@@ -61,38 +53,25 @@ class SsoAuthController extends Controller
 
             $account->save();
 
-            /*
-             * Akun belum boleh login jika belum tersinkron.
-             */
             if (
                 $account->status_sinkronisasi !== 'tersinkron' ||
                 empty($account->id_pegawai) ||
                 empty($account->kode_absensi)
             ) {
-                return redirect('/login')->withErrors([
-                    'email' => 'Akun SSO Anda sudah tercatat, tetapi belum disinkronisasi oleh Superadmin SEKAR.',
+                return redirect()->route('login')->withErrors([
+                    'sso' => 'Akun SSO berhasil dikenali, tetapi belum disinkronisasi oleh Superadmin SEKAR. Silakan hubungi administrator.',
                 ]);
             }
 
-            /*
-             * Cari akun pengguna SEKAR berdasarkan id_pegawai.
-             * Tidak membuat user baru secara otomatis.
-             */
-            $user = User::where(
-                'id_pegawai',
-                $account->id_pegawai
-            )->first();
+            $user = User::where('id_pegawai', $account->id_pegawai)->first();
 
             if (!$user) {
-                return redirect('/login')->withErrors([
-                    'email' => 'Data pengguna SEKAR untuk akun SSO ini tidak ditemukan. Hubungi administrator.',
+                return redirect()->route('login')->withErrors([
+                    'sso' => 'Akun SSO sudah disinkronisasi, tetapi akun pengguna SEKAR tidak ditemukan.',
                 ]);
             }
 
-            /*
-             * Login hanya jika seluruh data sinkronisasi lengkap.
-             */
-            Auth::login($user, true);
+            Auth::login($user);
 
             $request->session()->regenerate();
 
@@ -107,8 +86,8 @@ class SsoAuthController extends Controller
                 'message' => $e->getMessage(),
             ]);
 
-            return redirect('/login')->withErrors([
-                'email' => 'Login SSO gagal. Silakan coba kembali atau hubungi administrator.',
+            return redirect()->route('login')->withErrors([
+                'sso' => 'Login SSO gagal. Silakan coba kembali atau hubungi administrator.',
             ]);
         }
     }

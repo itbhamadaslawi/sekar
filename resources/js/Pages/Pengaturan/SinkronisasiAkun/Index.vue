@@ -1,7 +1,9 @@
 <script setup>
-import { ref, watch } from "vue";
+import { ref, watch, onBeforeUnmount } from "vue";
 import { Head, router, useForm } from "@inertiajs/vue3";
+import axios from "axios";
 import DashboardLayout from "@/Layouts/DashboardLayout.vue";
+
 import {
   Search,
   RefreshCw,
@@ -14,6 +16,9 @@ import {
   X,
   Save,
   AlertCircle,
+  ChevronDown,
+  LoaderCircle,
+  Check,
 } from "lucide-vue-next";
 
 const props = defineProps({
@@ -52,8 +57,28 @@ const form = useForm({
   kode_absensi: "",
 });
 
-let searchTimer = null;
+// DROPDOWN PEGAWAI
+const employeeSearch = ref("");
+const employeeOptions = ref([]);
+const employeeDropdown = ref(false);
+const loadingEmployee = ref(false);
+const selectedEmployeeLabel = ref("");
 
+// DROPDOWN ABSENSI
+const attendanceSearch = ref("");
+const attendanceOptions = ref([]);
+const attendanceDropdown = ref(false);
+const loadingAttendance = ref(false);
+const selectedAttendanceLabel = ref("");
+
+let searchTimer = null;
+let employeeTimer = null;
+let attendanceTimer = null;
+
+let employeeRequest = 0;
+let attendanceRequest = 0;
+
+// FILTER TABEL
 watch([search, status], () => {
   clearTimeout(searchTimer);
 
@@ -73,7 +98,163 @@ watch([search, status], () => {
   }, 400);
 });
 
-function bukaSinkronisasi(account) {
+// PENCARIAN DATA SERVER
+async function cariData(jenis, keyword = "") {
+  const response = await axios.get("/pengaturan/sinkronisasi-akun/pencarian", {
+    params: {
+      jenis,
+      search: keyword,
+    },
+  });
+
+  return response.data;
+}
+
+// DROPDOWN PEGAWAI
+async function bukaDropdownPegawai() {
+  employeeDropdown.value = true;
+  attendanceDropdown.value = false;
+
+  if (employeeOptions.value.length) return;
+
+  await muatPegawai(employeeSearch.value);
+}
+
+async function muatPegawai(keyword = "") {
+  const requestId = ++employeeRequest;
+
+  loadingEmployee.value = true;
+
+  try {
+    const data = await cariData("pegawai", keyword);
+
+    if (requestId === employeeRequest) {
+      employeeOptions.value = data;
+    }
+  } catch (error) {
+    console.error("Gagal mengambil data pegawai:", error);
+    employeeOptions.value = [];
+  } finally {
+    if (requestId === employeeRequest) {
+      loadingEmployee.value = false;
+    }
+  }
+}
+
+watch(employeeSearch, (value) => {
+  if (!employeeDropdown.value) return;
+
+  clearTimeout(employeeTimer);
+
+  employeeTimer = setTimeout(() => {
+    muatPegawai(value);
+  }, 300);
+});
+
+function pilihPegawai(item) {
+  form.id_pegawai = item.value;
+  selectedEmployeeLabel.value = item.label;
+
+  employeeSearch.value = "";
+  employeeDropdown.value = false;
+
+  form.clearErrors("id_pegawai");
+}
+
+// DROPDOWN ABSENSI
+async function bukaDropdownAbsensi() {
+  attendanceDropdown.value = true;
+  employeeDropdown.value = false;
+
+  if (attendanceOptions.value.length) return;
+
+  await muatAbsensi(attendanceSearch.value);
+}
+
+async function muatAbsensi(keyword = "") {
+  const requestId = ++attendanceRequest;
+
+  loadingAttendance.value = true;
+
+  try {
+    const data = await cariData("absensi", keyword);
+
+    if (requestId === attendanceRequest) {
+      attendanceOptions.value = data;
+    }
+  } catch (error) {
+    console.error("Gagal mengambil data absensi:", error);
+    attendanceOptions.value = [];
+  } finally {
+    if (requestId === attendanceRequest) {
+      loadingAttendance.value = false;
+    }
+  }
+}
+
+watch(attendanceSearch, (value) => {
+  if (!attendanceDropdown.value) return;
+
+  clearTimeout(attendanceTimer);
+
+  attendanceTimer = setTimeout(() => {
+    muatAbsensi(value);
+  }, 300);
+});
+
+function pilihAbsensi(item) {
+  form.kode_absensi = item.value;
+  selectedAttendanceLabel.value = item.label;
+
+  attendanceSearch.value = "";
+  attendanceDropdown.value = false;
+
+  form.clearErrors("kode_absensi");
+}
+
+// MEMUAT LABEL DATA YANG SUDAH TERSIMPAN
+async function isiLabelPegawai(account) {
+  if (!account.id_pegawai) {
+    selectedEmployeeLabel.value = "";
+    return;
+  }
+
+  const nama = account.pegawai?.nama;
+
+  if (nama) {
+    selectedEmployeeLabel.value = `${account.id_pegawai} - ${nama}`;
+    return;
+  }
+
+  try {
+    const data = await cariData("pegawai", account.id_pegawai);
+    const item = data.find((row) => String(row.value) === String(account.id_pegawai));
+
+    selectedEmployeeLabel.value = item?.label || account.id_pegawai;
+  } catch {
+    selectedEmployeeLabel.value = account.id_pegawai;
+  }
+}
+
+async function isiLabelAbsensi(account) {
+  if (!account.kode_absensi) {
+    selectedAttendanceLabel.value = "";
+    return;
+  }
+
+  try {
+    const data = await cariData("absensi", account.kode_absensi);
+
+    const item = data.find((row) => String(row.value) === String(account.kode_absensi));
+
+    selectedAttendanceLabel.value = item?.label || account.kode_absensi;
+  } catch {
+    selectedAttendanceLabel.value = account.kode_absensi;
+  }
+}
+
+// MODAL
+async function bukaSinkronisasi(account) {
   selectedAccount.value = account;
 
   form.reset();
@@ -82,18 +263,46 @@ function bukaSinkronisasi(account) {
   form.id_pegawai = account.id_pegawai || "";
   form.kode_absensi = account.kode_absensi || "";
 
+  employeeSearch.value = "";
+  attendanceSearch.value = "";
+
+  employeeOptions.value = [];
+  attendanceOptions.value = [];
+
+  employeeDropdown.value = false;
+  attendanceDropdown.value = false;
+
+  selectedEmployeeLabel.value = "";
+  selectedAttendanceLabel.value = "";
+
   showModal.value = true;
+
+  await Promise.all([isiLabelPegawai(account), isiLabelAbsensi(account)]);
 }
 
 function tutupModal() {
   showModal.value = false;
   selectedAccount.value = null;
+
+  employeeDropdown.value = false;
+  attendanceDropdown.value = false;
+
+  employeeSearch.value = "";
+  attendanceSearch.value = "";
+
+  selectedEmployeeLabel.value = "";
+  selectedAttendanceLabel.value = "";
+
   form.reset();
   form.clearErrors();
 }
 
 function simpanSinkronisasi() {
   if (!selectedAccount.value) return;
+
+  if (!form.id_pegawai || !form.kode_absensi) {
+    return;
+  }
 
   form.put(
     route(
@@ -132,6 +341,12 @@ function formatTanggal(value) {
     minute: "2-digit",
   });
 }
+
+onBeforeUnmount(() => {
+  clearTimeout(searchTimer);
+  clearTimeout(employeeTimer);
+  clearTimeout(attendanceTimer);
+});
 </script>
 
 <template>
@@ -150,11 +365,7 @@ function formatTanggal(value) {
 
         <button
           type="button"
-          @click="
-            router.reload({
-              preserveScroll: true,
-            })
-          "
+          @click="router.reload({ preserveScroll: true })"
           class="inline-flex items-center justify-center gap-2 rounded-lg border border-gray-200 bg-white px-4 py-2.5 text-sm font-semibold text-gray-700 hover:bg-gray-50"
         >
           <RefreshCw class="h-4 w-4" />
@@ -217,6 +428,7 @@ function formatTanggal(value) {
             <Search
               class="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400"
             />
+
             <input
               v-model="search"
               type="text"
@@ -399,8 +611,11 @@ function formatTanggal(value) {
       class="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
       @click.self="tutupModal"
     >
-      <div class="w-full max-w-lg overflow-hidden rounded-2xl bg-white shadow-xl">
-        <div class="flex items-center justify-between border-b border-gray-200 px-6 py-4">
+      <div class="w-full max-w-lg overflow-visible rounded-2xl bg-white shadow-xl">
+        <!-- MODAL HEADER -->
+        <div
+          class="flex items-center justify-between rounded-t-2xl border-b border-gray-200 px-6 py-4"
+        >
           <div>
             <h2 class="text-lg font-bold text-gray-900">Sinkronisasi Akun SSO</h2>
             <p class="mt-1 text-xs text-gray-500">
@@ -437,51 +652,210 @@ function formatTanggal(value) {
             </p>
           </div>
 
-          <!-- ID PEGAWAI -->
-          <div>
+          <!-- DROPDOWN ID PEGAWAI -->
+          <div class="relative">
             <label class="mb-2 block text-sm font-semibold text-gray-700">
               ID Pegawai
               <span class="text-red-500">*</span>
             </label>
 
-            <input
-              v-model="form.id_pegawai"
-              type="text"
-              placeholder="Masukkan ID pegawai"
-              class="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-sm focus:border-green-600 focus:outline-none focus:ring-2 focus:ring-green-100"
-              :class="form.errors.id_pegawai ? 'border-red-500' : ''"
-            />
+            <button
+              type="button"
+              @click="bukaDropdownPegawai"
+              class="flex w-full items-center justify-between rounded-lg border bg-white px-3 py-3 text-left text-sm transition focus:outline-none focus:ring-2 focus:ring-green-100"
+              :class="
+                form.errors.id_pegawai
+                  ? 'border-red-500'
+                  : 'border-gray-300 focus:border-green-600'
+              "
+            >
+              <span
+                class="truncate"
+                :class="
+                  selectedEmployeeLabel ? 'font-medium text-gray-800' : 'text-gray-400'
+                "
+              >
+                {{ selectedEmployeeLabel || "Pilih ID Pegawai..." }}
+              </span>
+
+              <ChevronDown class="ml-2 h-4 w-4 shrink-0 text-gray-400" />
+            </button>
+
+            <div
+              v-if="employeeDropdown"
+              class="absolute left-0 right-0 z-40 mt-1 overflow-hidden rounded-xl border border-gray-200 bg-white shadow-xl"
+            >
+              <div class="border-b border-gray-100 p-2">
+                <div class="relative">
+                  <Search
+                    class="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400"
+                  />
+
+                  <input
+                    v-model="employeeSearch"
+                    type="text"
+                    autofocus
+                    placeholder="Cari ID pegawai atau nama..."
+                    class="w-full rounded-lg border border-gray-300 py-2.5 pl-9 pr-3 text-sm outline-none focus:border-green-600 focus:ring-2 focus:ring-green-100"
+                  />
+                </div>
+              </div>
+
+              <div class="max-h-56 overflow-y-auto">
+                <div
+                  v-if="loadingEmployee"
+                  class="flex items-center justify-center gap-2 p-5 text-sm text-gray-500"
+                >
+                  <LoaderCircle class="h-4 w-4 animate-spin" />
+                  Memuat data pegawai...
+                </div>
+
+                <template v-else>
+                  <button
+                    v-for="item in employeeOptions"
+                    :key="item.value"
+                    type="button"
+                    @click="pilihPegawai(item)"
+                    class="flex w-full items-center justify-between gap-3 border-b border-gray-50 px-3 py-3 text-left text-sm hover:bg-green-50"
+                  >
+                    <div class="min-w-0">
+                      <p class="font-semibold text-gray-800">
+                        {{ item.value }}
+                      </p>
+                      <p class="mt-0.5 truncate text-xs text-gray-500">
+                        {{ item.label.split(" - ").slice(1).join(" - ") }}
+                      </p>
+                    </div>
+
+                    <Check
+                      v-if="String(form.id_pegawai) === String(item.value)"
+                      class="h-4 w-4 shrink-0 text-green-700"
+                    />
+                  </button>
+
+                  <div
+                    v-if="!employeeOptions.length"
+                    class="p-5 text-center text-sm text-gray-500"
+                  >
+                    Data pegawai tidak ditemukan.
+                  </div>
+                </template>
+              </div>
+            </div>
 
             <p v-if="form.errors.id_pegawai" class="mt-1 text-xs text-red-600">
               {{ form.errors.id_pegawai }}
             </p>
           </div>
 
-          <!-- KODE ABSENSI -->
-          <div>
+          <!-- DROPDOWN KODE ABSENSI -->
+          <div class="relative">
             <label class="mb-2 block text-sm font-semibold text-gray-700">
               Kode Absensi
               <span class="text-red-500">*</span>
             </label>
 
-            <input
-              v-model="form.kode_absensi"
-              type="text"
-              placeholder="Masukkan kode absensi"
-              class="w-full rounded-lg border border-gray-300 px-3 py-2.5 text-sm focus:border-green-600 focus:outline-none focus:ring-2 focus:ring-green-100"
-              :class="form.errors.kode_absensi ? 'border-red-500' : ''"
-            />
+            <button
+              type="button"
+              @click="bukaDropdownAbsensi"
+              class="flex w-full items-center justify-between rounded-lg border bg-white px-3 py-3 text-left text-sm transition focus:outline-none focus:ring-2 focus:ring-green-100"
+              :class="
+                form.errors.kode_absensi
+                  ? 'border-red-500'
+                  : 'border-gray-300 focus:border-green-600'
+              "
+            >
+              <span
+                class="truncate"
+                :class="
+                  selectedAttendanceLabel ? 'font-medium text-gray-800' : 'text-gray-400'
+                "
+              >
+                {{ selectedAttendanceLabel || "Pilih Kode Absensi..." }}
+              </span>
+
+              <ChevronDown class="ml-2 h-4 w-4 shrink-0 text-gray-400" />
+            </button>
+
+            <div
+              v-if="attendanceDropdown"
+              class="absolute left-0 right-0 z-40 mt-1 overflow-hidden rounded-xl border border-gray-200 bg-white shadow-xl"
+            >
+              <div class="border-b border-gray-100 p-2">
+                <div class="relative">
+                  <Search
+                    class="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400"
+                  />
+
+                  <input
+                    v-model="attendanceSearch"
+                    type="text"
+                    autofocus
+                    placeholder="Cari kode absensi atau nama..."
+                    class="w-full rounded-lg border border-gray-300 py-2.5 pl-9 pr-3 text-sm outline-none focus:border-green-600 focus:ring-2 focus:ring-green-100"
+                  />
+                </div>
+              </div>
+
+              <div class="max-h-56 overflow-y-auto">
+                <div
+                  v-if="loadingAttendance"
+                  class="flex items-center justify-center gap-2 p-5 text-sm text-gray-500"
+                >
+                  <LoaderCircle class="h-4 w-4 animate-spin" />
+                  Memuat data absensi...
+                </div>
+
+                <template v-else>
+                  <button
+                    v-for="item in attendanceOptions"
+                    :key="item.value"
+                    type="button"
+                    @click="pilihAbsensi(item)"
+                    class="flex w-full items-center justify-between gap-3 border-b border-gray-50 px-3 py-3 text-left text-sm hover:bg-green-50"
+                  >
+                    <div class="min-w-0">
+                      <p class="font-semibold text-gray-800">
+                        {{ item.value }}
+                      </p>
+                      <p class="mt-0.5 truncate text-xs text-gray-600">
+                        {{ item.label.split(" - ").slice(1).join(" - ") }}
+                      </p>
+                      <p
+                        v-if="item.departemen"
+                        class="mt-1 truncate text-xs text-gray-400"
+                      >
+                        {{ item.departemen }}
+                      </p>
+                    </div>
+
+                    <Check
+                      v-if="String(form.kode_absensi) === String(item.value)"
+                      class="h-4 w-4 shrink-0 text-green-700"
+                    />
+                  </button>
+
+                  <div
+                    v-if="!attendanceOptions.length"
+                    class="p-5 text-center text-sm text-gray-500"
+                  >
+                    Data absensi tidak ditemukan.
+                  </div>
+                </template>
+              </div>
+            </div>
 
             <p v-if="form.errors.kode_absensi" class="mt-1 text-xs text-red-600">
               {{ form.errors.kode_absensi }}
             </p>
           </div>
 
+          <!-- KETERANGAN -->
           <div
             class="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs leading-relaxed text-amber-800"
           >
-            Pastikan ID pegawai dan kode absensi benar. Setelah disimpan, akun akan
-            berstatus Tersinkron.
+            Pastikan ID pegawai dan kode absensi yang dipilih benar. Setelah disimpan,
+            akun akan berstatus Tersinkron dan dapat digunakan untuk login SSO.
           </div>
 
           <!-- BUTTON -->
@@ -496,7 +870,7 @@ function formatTanggal(value) {
 
             <button
               type="submit"
-              :disabled="form.processing"
+              :disabled="form.processing || !form.id_pegawai || !form.kode_absensi"
               class="inline-flex items-center gap-2 rounded-lg bg-green-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-green-800 disabled:cursor-not-allowed disabled:opacity-60"
             >
               <Save class="h-4 w-4" />
