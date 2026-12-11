@@ -110,7 +110,7 @@ watch(currentPath, (path) => {
 });
 
 // ==========================================
-// MENU SIDEBAR
+// MENU SIDEBAR ADMIN & SUPERADMIN
 // ==========================================
 
 const menuGroups = [
@@ -307,42 +307,87 @@ const menuGroups = [
 ];
 
 // ==========================================
+// MENU KHUSUS PENGGUNA
+// ==========================================
+
+const userMenuGroups = [
+  {
+    title: "MENU PENGGUNA",
+    items: [
+      {
+        label: "Dashboard",
+        icon: "grid",
+        route: "/dashboard",
+        permission: "dashboard.view",
+        roles: ["user"],
+      },
+      {
+        label: "Pengumuman",
+        icon: "megaphone",
+        route: "/pengumuman",
+        permission: "pengumuman.view",
+        roles: ["user"],
+      },
+      {
+        label: "Data Saya",
+        icon: "users",
+        route: "/data-saya",
+        roles: ["user"],
+      },
+      {
+        label: "Presensi Saya",
+        icon: "clipboard-check",
+        route: "/kepegawaian/presensi",
+        permission: "kepegawaian.view",
+        roles: ["user"],
+      },
+    ],
+  },
+];
+
+// ==========================================
 // FILTER MENU BERDASARKAN ROLE & PERMISSION
 // ==========================================
 
-const filterItems = (items, parentRoleAllowed = true) => {
+const filterItems = (items) => {
   return items
     .map((item) => {
-      // Role induk membatasi seluruh submenu turunannya
       const roleAllowed =
-        parentRoleAllowed &&
-        (!item.roles?.length ||
-          item.roles.some((role) => roleNames.value.includes(role)));
+        !item.roles || item.roles.some((role) => roleNames.value.includes(role));
 
-      // Jika role tidak sesuai, sembunyikan menu dan seluruh turunannya
-      if (!roleAllowed) return null;
+      const children = item.children ? filterItems(item.children) : undefined;
 
-      // Permission wajib sesuai jika ditentukan
-      if (!can(item.permission)) return null;
+      const hasChildren = children?.length > 0;
+      const permissionAllowed = can(item.permission);
 
-      // Periksa submenu secara rekursif
-      const children = item.children
-        ? filterItems(item.children, roleAllowed)
-        : undefined;
+      if (!roleAllowed && !hasChildren) return null;
 
-      // Jika menu memiliki submenu, tampilkan induk hanya jika
-      // minimal satu submenu dapat diakses
-      if (item.children && children.length === 0) return null;
+      if (!permissionAllowed && !hasChildren) return null;
 
       return {
         ...item,
-        children,
+        children: item.children ? children : undefined,
       };
     })
     .filter(Boolean);
 };
 
+// ==========================================
+// MENU YANG DITAMPILKAN
+// ==========================================
+
 const visibleMenuGroups = computed(() => {
+  // User biasa mendapatkan menu khusus
+  if (isUser.value && !isAdmin.value && !isSuperAdmin.value) {
+    return userMenuGroups
+      .map((group) => ({
+        ...group,
+        items: filterItems(group.items),
+      }))
+      .filter((group) => group.items.length > 0);
+  }
+
+  // Admin dan superadmin tetap menggunakan menu asli
   return menuGroups
     .map((group) => ({
       ...group,
@@ -393,7 +438,6 @@ const isMenuItemActive = (url) => {
     return isPegawaiIndexActive();
   }
 
-  // Termasuk halaman turunan seperti import dan export
   return currentPath.value === target || currentPath.value.startsWith(`${target}/`);
 };
 
@@ -782,7 +826,23 @@ const closeMobileSidebar = () => {
                   <path d="M21 10v4" />
                 </svg>
 
-                <!-- ICON LAINNYA -->
+                <!-- ICON PRESENSI SAYA -->
+                <svg
+                  v-else-if="item.icon === 'clipboard-check'"
+                  class="h-[19px] w-[19px] shrink-0"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.8"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
+                  <rect x="5" y="4" width="14" height="17" rx="2" />
+                  <path d="M9 4.5h6a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1Z" />
+                  <path d="m8.5 13 2 2 5-5" />
+                </svg>
+
+                <!-- ICON USERS -->
                 <svg
                   v-else-if="item.icon === 'users'"
                   class="h-[19px] w-[19px] shrink-0"

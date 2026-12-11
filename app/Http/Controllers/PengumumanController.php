@@ -10,10 +10,51 @@ use Illuminate\Validation\Rule;
 class PengumumanController extends Controller
 {
     /**
-     * Halaman manajemen pengumuman.
+     * Halaman pengumuman.
      */
     public function index(Request $request)
     {
+        $user = $request->user();
+
+        /*
+        |--------------------------------------------------------------------------
+        | HALAMAN KHUSUS USER
+        |--------------------------------------------------------------------------
+        */
+
+        if (
+            $user->hasRole('user') &&
+            !$user->hasAnyRole(['admin', 'superadmin'])
+        ) {
+            $search = $request->search;
+
+            $pengumuman = Pengumuman::query()
+                ->where('status', 1)
+                ->when($search, function ($query, $search) {
+                    $query->where(function ($q) use ($search) {
+                        $q->where('judul', 'like', "%{$search}%")
+                            ->orWhere('pengumuman', 'like', "%{$search}%")
+                            ->orWhere('oleh', 'like', "%{$search}%");
+                    });
+                })
+                ->orderByDesc('tanggal')
+                ->paginate(10)
+                ->withQueryString();
+
+            return inertia('Pengumuman/UserIndex', [
+                'pengumuman' => $pengumuman,
+                'filters' => [
+                    'search' => $search,
+                ],
+            ]);
+        }
+
+        /*
+        |--------------------------------------------------------------------------
+        | HALAMAN ADMIN / SUPERADMIN
+        |--------------------------------------------------------------------------
+        */
+
         $search = $request->search;
 
         $pengumuman = Pengumuman::query()
@@ -42,28 +83,59 @@ class PengumumanController extends Controller
     }
 
     /**
-     * Menampilkan detail pengumuman dan mencatat pembacaan.
+     * Detail pengumuman.
      */
-    public function show(Pengumuman $pengumuman)
+    public function show(Request $request, Pengumuman $pengumuman)
     {
-        $user = auth()->user();
+        $user = $request->user();
 
-        // Draft hanya dapat dilihat admin dan superadmin.
+        /*
+        |--------------------------------------------------------------------------
+        | BATASI AKSES DRAFT
+        |--------------------------------------------------------------------------
+        */
+
         if (
-            $pengumuman->status !== 1 &&
+            (int) $pengumuman->status !== 1 &&
             !$user->hasAnyRole(['superadmin', 'admin'])
         ) {
             abort(404);
         }
 
-        // Catat sebagai sudah dibaca jika pengumuman telah diterbitkan.
-        if ($pengumuman->status === 1) {
+        /*
+        |--------------------------------------------------------------------------
+        | CATAT PEMBACAAN
+        |--------------------------------------------------------------------------
+        */
+
+        if ((int) $pengumuman->status === 1) {
             $pengumuman->pembaca()->syncWithoutDetaching([
                 $user->id => [
                     'dibaca_pada' => now(),
                 ],
             ]);
         }
+
+        /*
+        |--------------------------------------------------------------------------
+        | DETAIL KHUSUS USER
+        |--------------------------------------------------------------------------
+        */
+
+        if (
+            $user->hasRole('user') &&
+            !$user->hasAnyRole(['admin', 'superadmin'])
+        ) {
+            return inertia('Pengumuman/UserShow', [
+                'pengumuman' => $pengumuman,
+            ]);
+        }
+
+        /*
+        |--------------------------------------------------------------------------
+        | DETAIL ADMIN / SUPERADMIN
+        |--------------------------------------------------------------------------
+        */
 
         return inertia('Pengumuman/Show', [
             'pengumuman' => $pengumuman,
@@ -153,7 +225,6 @@ class PengumumanController extends Controller
             'status' => $validated['status'],
         ];
 
-        // Hapus lampiran lama jika diminta.
         if ($request->boolean('hapus_lampiran') && $pengumuman->lampiran) {
             Storage::disk('public')->delete($pengumuman->lampiran);
 
@@ -161,7 +232,6 @@ class PengumumanController extends Controller
             $data['lampiran_nama'] = null;
         }
 
-        // Ganti lampiran dengan file baru.
         if ($request->hasFile('lampiran')) {
             $file = $request->file('lampiran');
 

@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\Pengumuman;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Auth;
 use Inertia\Inertia;
 
 class DashboardController extends Controller
@@ -13,7 +14,33 @@ class DashboardController extends Controller
     {
         /*
         |--------------------------------------------------------------------------
-        | RINGKASAN KEPEGAWAIAN
+        | PENGUMUMAN TERBARU
+        |--------------------------------------------------------------------------
+        */
+
+        $pengumuman = Pengumuman::query()
+            ->where('status', 1)
+            ->orderByDesc('tanggal')
+            ->limit(5)
+            ->get();
+
+        /*
+        |--------------------------------------------------------------------------
+        | DASHBOARD KHUSUS USER
+        |--------------------------------------------------------------------------
+        */
+
+        $user = Auth::user();
+
+        if ($user && $user->hasRole('user') && !$user->hasAnyRole(['admin', 'superadmin'])) {
+            return Inertia::render('Dashboard/User', [
+                'pengumuman' => $pengumuman,
+            ]);
+        }
+
+        /*
+        |--------------------------------------------------------------------------
+        | RINGKASAN KEPEGAWAIAN ADMIN
         |--------------------------------------------------------------------------
         */
 
@@ -62,21 +89,7 @@ class DashboardController extends Controller
 
         /*
         |--------------------------------------------------------------------------
-        | PENGUMUMAN TERBARU
-        |--------------------------------------------------------------------------
-        | Status 0 = Draft
-        | Status 1 = Terbit
-        */
-
-        $pengumuman = Pengumuman::query()
-            ->where('status', 1)
-            ->orderByDesc('tanggal')
-            ->limit(5)
-            ->get();
-
-        /*
-        |--------------------------------------------------------------------------
-        | DASHBOARD
+        | DASHBOARD ADMIN / SUPERADMIN
         |--------------------------------------------------------------------------
         */
 

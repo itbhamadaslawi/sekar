@@ -34,6 +34,8 @@ use App\Http\Controllers\SsoAccountController;
 
 use App\Http\Controllers\SsoAuthController;
 
+use App\Http\Controllers\DataSayaController;
+
 
 
 // Artisan
@@ -145,6 +147,19 @@ Route::middleware(['auth', 'active'])->group(function () {
         ->name('logout');
 
 
+
+    // pengguna
+    Route::middleware(['auth', 'role:user'])->group(function () {
+        Route::get('/data-saya', [DataSayaController::class, 'index'])
+            ->name('data-saya.index');
+    });
+
+
+    Route::get('/pengumuman', [PengumumanController::class, 'index'])
+        ->name('pengumuman.index');
+
+    Route::get('/pengumuman/{pengumuman}', [PengumumanController::class, 'show'])
+        ->name('pengumuman.show');
     // =================================================
     // PROFIL
     // =================================================
