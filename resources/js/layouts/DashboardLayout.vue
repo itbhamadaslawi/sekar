@@ -310,26 +310,33 @@ const menuGroups = [
 // FILTER MENU BERDASARKAN ROLE & PERMISSION
 // ==========================================
 
-const filterItems = (items) => {
+const filterItems = (items, parentRoleAllowed = true) => {
   return items
     .map((item) => {
+      // Role induk membatasi seluruh submenu turunannya
       const roleAllowed =
-        !item.roles || item.roles.some((role) => roleNames.value.includes(role));
+        parentRoleAllowed &&
+        (!item.roles?.length ||
+          item.roles.some((role) => roleNames.value.includes(role)));
 
-      const children = item.children ? filterItems(item.children) : undefined;
+      // Jika role tidak sesuai, sembunyikan menu dan seluruh turunannya
+      if (!roleAllowed) return null;
 
-      const hasChildren = children?.length > 0;
-      const permissionAllowed = can(item.permission);
+      // Permission wajib sesuai jika ditentukan
+      if (!can(item.permission)) return null;
 
-      // Sembunyikan jika role tidak sesuai dan tidak memiliki submenu
-      if (!roleAllowed && !hasChildren) return null;
+      // Periksa submenu secara rekursif
+      const children = item.children
+        ? filterItems(item.children, roleAllowed)
+        : undefined;
 
-      // Sembunyikan jika permission tidak sesuai dan tidak memiliki submenu
-      if (!permissionAllowed && !hasChildren) return null;
+      // Jika menu memiliki submenu, tampilkan induk hanya jika
+      // minimal satu submenu dapat diakses
+      if (item.children && children.length === 0) return null;
 
       return {
         ...item,
-        children: item.children ? children : undefined,
+        children,
       };
     })
     .filter(Boolean);
